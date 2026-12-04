@@ -27,6 +27,7 @@ type Evidence struct{}
 //   - sbom.cdx.json           — merged CycloneDX document from sbom/vuln-scan modules
 //   - parts/NN-<module>.json  — each input envelope, byte-for-byte as produced
 //   - parts/index.json        — what parts/ should contain, and what each part said
+//   - dependency-observations.json — optional bounded npm observations from one exact source part
 //   - concerns/<concern>.json — the run re-indexed by question (sast, sca, …),
 //     as pointers into parts/ rather than copies
 //   - concerns/index.json     — every concern answered, and every one that was
@@ -207,6 +208,20 @@ func (m *Evidence) Wrap(
 		names[i] = partFileName(i, e)
 		sizes[i] = len(raws[i])
 		if err := writeBundleFile(filepath.Join(partsDirName, names[i]), []byte(raws[i])); err != nil {
+			return nil, err
+		}
+	}
+	if data := dependencyObservations(repo, envs, raws); data != nil {
+		if err := writeBundleFile(dependencyObservationsFilename, data); err != nil {
+			return nil, err
+		}
+	}
+	record, err := compactDependencyRecord(repo, envs, raws)
+	if err != nil {
+		return nil, fmt.Errorf("encode dependency record: %w", err)
+	}
+	if record != nil {
+		if err := writeBundleFile(dependencyRecordFilename, record); err != nil {
 			return nil, err
 		}
 	}

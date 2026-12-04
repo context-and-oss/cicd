@@ -67,6 +67,8 @@ dagger -m ./src/cross-cutting/evidence call wrap \
   disclosure stays in `warnings[]` and in `parts/`. See
   [specs/honor-accepted-sarif-suppressions.md](../../../specs/honor-accepted-sarif-suppressions.md).
 - `sbom.cdx.json` — CycloneDX 1.5 with all components and vulnerabilities merged.
+- `dependency-observations.json` — optional, capped at 64 KiB, from one matching repository-scoped `security-source` part. It binds the checkout and exact part bytes and retains npm observations, omissions and source outcome independently of the combined finding limit. This is not a clean-scan or advisory-range assertion. Absent for unsupported or ambiguous input. The output is a file in the audit directory; uploading it separately is a caller concern.
+- `dependency-record.json` — optional compact repository-scoped npm SCA record (see [record contract](dependency-record.md)). It contains no copy of the fused security part, no tool prose or scanner fix hints, and does not change the full evidence verdict or configure any upload.
 - `parts/NN-<module>[-<tool>].json` — each input envelope, byte-for-byte as the
   module produced it, numbered in the order the composite collected them. The
   merged documents answer "what did the pipeline find"; these answer "what did

@@ -270,12 +270,13 @@ func readTrivyResult(ctx context.Context, ctr *dagger.Container, accepted *vulnA
 	gated, removed := accepted.partition(doc)
 
 	return trivyResult{
-		CycloneDX:     json.RawMessage(cdx),
-		BySeverity:    trivySeverities(gated),
-		Findings:      trivyFindings(gated),
-		Warnings:      append(trivyWarnings(gated), accepted.disclosures()...),
-		ResolvedTypes: trivyResolvedTypes(doc),
-		Examined:      trivyExamined(doc),
-		Accepted:      removed,
+		CycloneDX:       json.RawMessage(cdx),
+		NpmObservations: npmObservations(doc, gated),
+		BySeverity:      trivySeverities(gated),
+		Findings:        trivyFindings(gated),
+		Warnings:        append(trivyWarnings(gated), accepted.disclosures()...),
+		ResolvedTypes:   trivyResolvedTypes(doc),
+		Examined:        trivyExamined(doc),
+		Accepted:        removed,
 	}, nil
 }

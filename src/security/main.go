@@ -286,6 +286,10 @@ func (m *Security) ScanSource(
 		env.Warnings = append(env.Warnings, "Source-code scan of the declared checkout files only, without Git history. Dependency assessment is not part of this scan; consult the separate dependency assessment status.")
 	}
 	env.Outcome = sourcesOutcome(env.Sources)
+	if len(vuln.NpmObservations) != 0 {
+		env.GenericFormat = trivyNpmObservationsFormat
+		env.GenericReport = vuln.NpmObservations
+	}
 
 	data, err := json.Marshal(env)
 	if err != nil {

@@ -238,6 +238,7 @@
       "src/composites/precommit/README.md",
       "src/cross-cutting/contract/CLAUDE.md",
       "src/cross-cutting/evidence/CLAUDE.md",
+      "src/cross-cutting/evidence/dependency-record.md",
       "src/cross-cutting/intent/README.md",
       "src/cross-cutting/pages/CLAUDE.md",
       "src/cross-cutting/report/README.md",

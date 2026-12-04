@@ -13,6 +13,8 @@ type trivyResult struct {
 	BySeverity map[Severity]int
 	Findings   []Finding
 	Warnings   []string
+	// NpmObservations holds typed observations, not advisory ranges or scan completeness.
+	NpmObservations json.RawMessage
 	// InventoryWarnings belongs to the SBOM row rather than the vulnerability
 	// row. They share one Trivy execution, but each skipped concern must explain
 	// its own missing assessment in the evidence.

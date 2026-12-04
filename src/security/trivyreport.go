@@ -159,6 +159,7 @@ func trivyFindings(doc *trivyNativeDoc) []Finding {
 			out = append(out, Finding{
 				Severity:     trivySeverity(v.Severity),
 				Tool:         "trivy",
+				Concern:      ConcernSCA,
 				Rule:         v.VulnerabilityID,
 				Message:      trivyFindingMessage(v),
 				ArtifactPath: trivyFindingPath(res.Target, v),

@@ -150,6 +150,9 @@ func TestTrivyFindingsCarryRemediation(t *testing.T) {
 		if f.Tool != "trivy" {
 			t.Errorf("%s: tool = %q, want trivy", f.Rule, f.Tool)
 		}
+		if f.Concern != ConcernSCA {
+			t.Errorf("%s: concern = %q, want sca", f.Rule, f.Concern)
+		}
 		if f.ArtifactPath == "" {
 			t.Errorf("%s: no artifactPath — the row cannot be located", f.Rule)
 		}
