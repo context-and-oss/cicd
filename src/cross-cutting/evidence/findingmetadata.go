@@ -20,9 +20,7 @@ func applyFindingMetadata(f *Finding, raw json.RawMessage) {
 	if json.Unmarshal(raw, &m) != nil {
 		return
 	}
-	switch m.Concern {
-	case ConcernSAST, ConcernSCA, ConcernSecrets, ConcernLicenses, ConcernSBOM,
-		ConcernLint, ConcernTests, ConcernCoverage, ConcernIaC, ConcernDAST, ConcernIntent:
+	if knownConcern(m.Concern) {
 		f.Concern = m.Concern
 	}
 	if m.ClassificationSource != "scanner-metadata" {

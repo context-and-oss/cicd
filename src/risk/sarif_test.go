@@ -128,3 +128,32 @@ func TestBuildRiskSARIFDeduplicatesRules(t *testing.T) {
 		t.Errorf("results = %d, want both findings", got)
 	}
 }
+
+// TestBuildRiskSARIFDeclaresTheRunsConcern: the run says which question its
+// results answer, under the key the aggregator reads, on a clean run and a
+// non-run as much as on one with findings.
+func TestBuildRiskSARIFDeclaresTheRunsConcern(t *testing.T) {
+	for name, build := range map[string]func() (json.RawMessage, error){
+		"findings": func() (json.RawMessage, error) {
+			return buildRiskSARIF([]reportViol{{Msg: "runs as root", Severity: "HIGH", PolicyID: "docker/root", File: "Dockerfile"}}, true, nil)
+		},
+		"clean":   func() (json.RawMessage, error) { return buildRiskSARIF(nil, true, nil) },
+		"non-run": func() (json.RawMessage, error) { return buildRiskSARIF(nil, false, []string{"conftest: exit 2"}) },
+	} {
+		raw, err := build()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var doc struct {
+			Runs []struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"runs"`
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(doc.Runs) != 1 || doc.Runs[0].Properties["cicdConcern"] != "iac" {
+			t.Errorf("%s: run properties = %+v, want cicdConcern iac", name, doc.Runs)
+		}
+	}
+}

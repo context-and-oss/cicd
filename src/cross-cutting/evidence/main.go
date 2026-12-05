@@ -324,7 +324,7 @@ func mergeFindings(envs []*envelope) []Finding {
 		class := findingClassOf(e.ModuleName)
 		add := func(rows []Finding) {
 			for _, f := range rows {
-				out = append(out, classedFinding{Finding: f, class: class})
+				out = append(out, classedFinding{Finding: inheritConcern(f, e), class: class})
 			}
 		}
 		add(e.Findings)
@@ -367,7 +367,10 @@ func sarifFindings(raw json.RawMessage) []Finding {
 					} `json:"rules"`
 				} `json:"driver"`
 			} `json:"tool"`
-			Results []struct {
+			// The concern the producer declared for every result of this
+			// run. See runConcern.
+			Properties json.RawMessage `json:"properties"`
+			Results    []struct {
 				RuleID       string `json:"ruleId"`
 				RuleIndex    *int   `json:"ruleIndex"`
 				Level        string `json:"level"`
@@ -410,6 +413,7 @@ func sarifFindings(raw json.RawMessage) []Finding {
 		for _, rule := range rules {
 			ruleLevel[rule.ID] = rule.DefaultConfiguration.Level
 		}
+		declared := runConcern(run.Properties)
 		for _, r := range run.Results {
 			// SARIF 2.1.0 §3.35.3: an absent suppression status means
 			// accepted, as does the explicit "accepted" value. Semgrep uses
@@ -451,6 +455,11 @@ func sarifFindings(raw json.RawMessage) []Finding {
 				Message:  r.Message.Text,
 			}
 			applyFindingMetadata(&f, r.Properties.FindingMetadata)
+			// A result that names its own concern keeps it; the run's
+			// declaration is the default for the ones that do not.
+			if f.Concern == "" {
+				f.Concern = declared
+			}
 			if len(r.Locations) > 0 {
 				phys := r.Locations[0].PhysicalLocation
 				f.ArtifactPath = phys.ArtifactLocation.URI
