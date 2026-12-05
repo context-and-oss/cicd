@@ -58,6 +58,16 @@ dagger -m ./src/cross-cutting/evidence call wrap \
   metadata is a final deterministic tiebreak, and list fields participate in
   the serialized deduplication key. See
   [finding metadata](../../security/README.md#finding-classification-metadata).
+- **A finding's concern is declared by its producer, never matched from a tool
+  name here.** `findingconcern.go` reads it in this order: the finding itself,
+  then `properties.cicdConcern` on the SARIF run it came from, then
+  `Envelope.Concern` when the envelope declares one of its own (a module whose
+  work falls under exactly one concern). A fused envelope hands nothing down. A
+  finding none of them covers stays unclassified: listed, counted, and visible
+  as such. A malformed declaration is no declaration and never costs the
+  finding. `knownConcern` reads `concernOrder`, so the list a finding is checked
+  against is the list the index is written from. See
+  [specs/every-finding-names-its-concern.md](../../../specs/every-finding-names-its-concern.md).
 - `combined.run` — the CI run that assembled the bundle: `url`, `id`,
   `attempt` and `headSha` (schema 1.9). Written by this aggregator only, from
   what `Wrap` was told; module envelopes never carry it. `repo.commitSha` keeps

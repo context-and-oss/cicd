@@ -38,10 +38,14 @@ func validateStage2Inputs(parallelism, nodeProjectLimit int, hasPrepared, byoTes
 	return nil
 }
 
-// stage2Leg is one leg's evidence beside the name it is recorded under.
+// stage2Leg is one leg's evidence beside the name it is recorded under and the
+// concerns it exists to answer.
 type stage2Leg[T any] struct {
-	name  string
-	value T
+	name string
+	// concerns is what this leg would have reported on, used only when it
+	// produced no evidence at all. See unusableEvidence.
+	concerns []Concern
+	value    T
 }
 
 // stage2Legs is the leg order Run returns evidence in, each value paired with
@@ -53,18 +57,34 @@ type stage2Leg[T any] struct {
 // always reports, because a gate missing from an audit and a gate that passed
 // look identical afterwards.
 //
+// Each leg also names the concerns it is called to answer. That is a statement
+// about the CALL this file makes, not a table of what a module's tools happen
+// to be: Run asks quality for lint (and for tests, unless the consumer owns
+// test execution), asks the source scan for static analysis, secrets,
+// dependencies and the inventory, and so on. The modules still declare the
+// concern of every row they write; this list is read only when a leg wrote
+// none. It names the concerns a leg always answers when it runs. Coverage is
+// left out for that reason: a test leg reports it only when something was
+// measured, so a leg that never ran cannot be said to have failed to.
+//
 // Generic so the order can be proven with plain values: the entry passes
 // *dagger.File, the test passes strings.
 func stage2Legs[T any](byoTest bool, quality, tests, security, licences, risk, intent T) []stage2Leg[T] {
-	legs := []stage2Leg[T]{{"quality", quality}}
+	qualityConcerns := []Concern{ConcernLint, ConcernTests}
 	if byoTest {
-		legs = append(legs, stage2Leg[T]{"witnessed tests", tests})
+		// The consumer owns test execution, so quality runs lint only and
+		// the witnessed-tests leg answers for tests.
+		qualityConcerns = []Concern{ConcernLint}
+	}
+	legs := []stage2Leg[T]{{name: "quality", concerns: qualityConcerns, value: quality}}
+	if byoTest {
+		legs = append(legs, stage2Leg[T]{name: "witnessed tests", concerns: []Concern{ConcernTests}, value: tests})
 	}
 	return append(legs,
-		stage2Leg[T]{"source security", security},
-		stage2Leg[T]{"source licences", licences},
-		stage2Leg[T]{"risk", risk},
-		stage2Leg[T]{"intent", intent},
+		stage2Leg[T]{name: "source security", concerns: []Concern{ConcernSAST, ConcernSecrets, ConcernSCA, ConcernSBOM}, value: security},
+		stage2Leg[T]{name: "source licences", concerns: []Concern{ConcernLicenses}, value: licences},
+		stage2Leg[T]{name: "risk", concerns: []Concern{ConcernIaC}, value: risk},
+		stage2Leg[T]{name: "intent", concerns: []Concern{ConcernIntent}, value: intent},
 	)
 }
 
@@ -72,8 +92,20 @@ func stage2Legs[T any](byoTest bool, quality, tests, security, licences, risk, i
 // returned no evidence file at all: failed, outcome ERROR, with the leg named
 // in errors[]. A failed module becomes failed evidence so the other legs'
 // completed checks survive into the audit.
-func unusableEvidence(name string, repo repoContext, now time.Time) envelope {
-	return envelope{
+//
+// It is filed under the concerns the leg was called to answer. Without them
+// the row has no concern, the aggregator files it as unclassified, and every
+// question the leg should have answered is listed as not answered — which is
+// how a pipeline with no SAST leg reads. A source scan that crashed is not a
+// pipeline without one, and a reader asking about SAST has to be told ERROR.
+//
+// One concern is declared on the envelope. Several are declared as one row
+// each, because an envelope-wide concern over a leg that answers four would
+// file the failure under one of them and leave the other three reading as
+// absent. Every row repeats the same failure: it is one error, and it is the
+// answer to each of those questions.
+func unusableEvidence(name string, concerns []Concern, repo repoContext, now time.Time) envelope {
+	e := envelope{
 		SchemaVersion: evidenceSchemaVersion,
 		ModuleName:    "stage-2",
 		Stage:         "stage-2",
@@ -84,4 +116,22 @@ func unusableEvidence(name string, repo repoContext, now time.Time) envelope {
 		Outcome:       OutcomeError,
 		Errors:        []string{name + ": execution did not produce usable evidence; inspect the execution log"},
 	}
+	switch len(concerns) {
+	case 0:
+	case 1:
+		e.Concern = concerns[0]
+	default:
+		for _, c := range concerns {
+			e.Sources = append(e.Sources, SourceStatus{
+				ModuleName:  e.ModuleName,
+				Stage:       e.Stage,
+				Tool:        name,
+				Concern:     c,
+				Passed:      false,
+				Outcome:     OutcomeError,
+				ErrorsCount: len(e.Errors),
+			})
+		}
+	}
+	return e
 }

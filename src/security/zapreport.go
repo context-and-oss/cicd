@@ -205,6 +205,7 @@ func parseZAPReport(raw json.RawMessage) (zapParsed, error) {
 						Tool:     "zap",
 						Rule:     zapRuleID(alert),
 						Message:  zapAlertName(alert),
+						Concern:  ConcernDAST,
 					})
 				}
 				continue
@@ -221,6 +222,7 @@ func parseZAPReport(raw json.RawMessage) (zapParsed, error) {
 					Rule:         zapRuleID(alert),
 					Message:      zapFindingMessage(alert, inst),
 					ArtifactPath: inst.URI,
+					Concern:      ConcernDAST,
 				})
 			}
 		}

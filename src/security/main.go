@@ -268,7 +268,11 @@ func (m *Security) ScanSource(
 		// level into gitleaks' own SARIF so the detail rows agree with the counts.
 		// Roslyn's and zizmor's runs are already graded by cicd's own table
 		// (roslyn.go, zizmor.go).
-		SARIFReport:     mergeSARIF(sast.SARIF, roslyn.SARIF, zizmor.SARIF, stampSARIFLevel(sarifSecrets, "error")),
+		//
+		// Each tool's runs are also declared with the concern its row above
+		// carries; see sourceScanSARIF. Vulnerability rows say theirs
+		// themselves (trivyFindings).
+		SARIFReport:     sourceScanSARIF(sast.SARIF, roslyn.SARIF, zizmor.SARIF, sarifSecrets),
 		CycloneDXReport: vuln.CycloneDX,
 		// Only the vulnerability detail is carried explicitly. Lint, SAST and
 		// secrets detail is expressible in SARIF and the aggregator reads it from
@@ -784,7 +788,9 @@ func (m *Security) ScanTaint(
 			Warnings:   len(res.Warnings),
 			Concern:    ConcernSAST,
 		}),
-		SARIFReport: res.SARIF,
+		// The envelope declares SAST and its findings inherit that; the run
+		// says it too, so findings.sarif names the question each run answers.
+		SARIFReport: stampSARIFConcern(res.SARIF, ConcernSAST),
 		Warnings:    res.Warnings,
 		Errors:      res.Errs,
 	}
@@ -892,7 +898,9 @@ func (m *Security) ScanImage(
 				Concern:    ConcernSCA,
 			},
 		),
-		SARIFReport:     sarifSecrets,
+		// The secrets run is declared as such for the same reason as in
+		// ScanSource: this envelope answers two concerns.
+		SARIFReport:     secretsScanSARIF(sarifSecrets, ""),
 		CycloneDXReport: vuln.CycloneDX,
 		// Vulnerability detail only — see the note in ScanSource.
 		Findings: vuln.Findings,

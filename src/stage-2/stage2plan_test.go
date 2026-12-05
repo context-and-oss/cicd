@@ -99,7 +99,7 @@ func TestStage2LegsPairEachValueWithItsName(t *testing.T) {
 func TestUnusableEvidenceIsAFailedErrorEnvelopeNamingTheLeg(t *testing.T) {
 	now := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
 	repo := repoContext{RepoURL: "https://example.com/r", CommitSHA: "abc123", Branch: "main"}
-	e := unusableEvidence("source security", repo, now)
+	e := unusableEvidence("source security", nil, repo, now)
 	if e.Passed {
 		t.Error("a leg that produced nothing must not pass")
 	}
@@ -133,5 +133,112 @@ func TestUnusableEvidenceIsAFailedErrorEnvelopeNamingTheLeg(t *testing.T) {
 	}
 	if back.Passed || back.Outcome != OutcomeError || back.Errors[0] != e.Errors[0] {
 		t.Errorf("round trip changed the verdict: %s", data)
+	}
+}
+
+// concernsOf returns each leg's declared concerns by leg name.
+func concernsOf(legs []stage2Leg[string]) map[string][]Concern {
+	out := map[string][]Concern{}
+	for _, l := range legs {
+		out[l.name] = l.concerns
+	}
+	return out
+}
+
+// TestStage2LegsNameTheConcernsTheyAreCalledToAnswer: every leg names at least
+// one concern, so no leg that produces nothing can be filed as unclassified.
+// Who answers for tests depends on who owns test execution, and exactly one
+// leg does in either mode — two would report one failure as two failed test
+// suites, none would leave a crashed test leg reading as a pipeline with no
+// tests.
+func TestStage2LegsNameTheConcernsTheyAreCalledToAnswer(t *testing.T) {
+	for _, byoTest := range []bool{false, true} {
+		legs := stage2Legs(byoTest, "Q", "T", "S", "L", "R", "I")
+		answersTests := 0
+		for _, l := range legs {
+			if len(l.concerns) == 0 {
+				t.Errorf("byoTest=%v: leg %q names no concern", byoTest, l.name)
+			}
+			for _, c := range l.concerns {
+				if c == ConcernTests {
+					answersTests++
+				}
+				if c == ConcernCoverage {
+					t.Errorf("byoTest=%v: leg %q claims coverage, which a leg reports only when it measured some", byoTest, l.name)
+				}
+			}
+		}
+		if answersTests != 1 {
+			t.Errorf("byoTest=%v: %d legs answer for tests, want exactly one", byoTest, answersTests)
+		}
+	}
+
+	own := concernsOf(stage2Legs(false, "", "", "", "", "", ""))
+	if !reflect.DeepEqual(own["quality"], []Concern{ConcernLint, ConcernTests}) {
+		t.Errorf("quality answers %v when cicd runs the tests, want lint and tests", own["quality"])
+	}
+	byo := concernsOf(stage2Legs(true, "", "", "", "", "", ""))
+	if !reflect.DeepEqual(byo["quality"], []Concern{ConcernLint}) || !reflect.DeepEqual(byo["witnessed tests"], []Concern{ConcernTests}) {
+		t.Errorf("with BYO tests quality answers %v and witnessed tests %v, want lint and tests", byo["quality"], byo["witnessed tests"])
+	}
+	want := map[string][]Concern{
+		"source security": {ConcernSAST, ConcernSecrets, ConcernSCA, ConcernSBOM},
+		"source licences": {ConcernLicenses},
+		"risk":            {ConcernIaC},
+		"intent":          {ConcernIntent},
+	}
+	for name, concerns := range want {
+		if !reflect.DeepEqual(own[name], concerns) {
+			t.Errorf("%s answers %v, want %v", name, own[name], concerns)
+		}
+	}
+}
+
+// TestUnusableEvidenceIsFiledUnderTheLegsConcerns: a leg that produced nothing
+// is reported as ERROR under every question it was called to answer, so none
+// of them reads as a question this pipeline never asked.
+func TestUnusableEvidenceIsFiledUnderTheLegsConcerns(t *testing.T) {
+	now := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
+	repo := repoContext{RepoURL: "https://example.com/r", CommitSHA: "abc123", Branch: "main"}
+
+	// One concern: declared on the envelope, no rows.
+	single := unusableEvidence("risk", []Concern{ConcernIaC}, repo, now)
+	if single.Concern != ConcernIaC || len(single.Sources) != 0 {
+		t.Errorf("single-concern leg: concern %q, %d rows; want iac on the envelope and no rows", single.Concern, len(single.Sources))
+	}
+
+	// Several: one failed row each, and no envelope-wide concern to file the
+	// failure under just one of them.
+	concerns := []Concern{ConcernSAST, ConcernSecrets, ConcernSCA, ConcernSBOM}
+	fused := unusableEvidence("source security", concerns, repo, now)
+	if fused.Concern != "" {
+		t.Errorf("a leg answering four concerns declared %q on its envelope", fused.Concern)
+	}
+	if len(fused.Sources) != len(concerns) {
+		t.Fatalf("got %d rows, want one per concern: %+v", len(fused.Sources), fused.Sources)
+	}
+	for i, row := range fused.Sources {
+		if row.Concern != concerns[i] {
+			t.Errorf("row %d answers %q, want %q", i, row.Concern, concerns[i])
+		}
+		if row.Passed || row.Outcome != OutcomeError || row.ErrorsCount != 1 {
+			t.Errorf("row %d = %+v, want a failed ERROR row carrying the one error", i, row)
+		}
+		if row.Tool != "source security" || row.ModuleName != "stage-2" || row.Stage != "stage-2" {
+			t.Errorf("row %d identity = %q/%q/%q", i, row.ModuleName, row.Stage, row.Tool)
+		}
+		if row.FindingsCount != 0 {
+			t.Errorf("row %d invented %d findings", i, row.FindingsCount)
+		}
+	}
+	// Whatever the rows say, the envelope itself is still the one failure.
+	if fused.Passed || fused.Outcome != OutcomeError || len(fused.Errors) != 1 {
+		t.Errorf("envelope = passed %v, outcome %q, %d errors", fused.Passed, fused.Outcome, len(fused.Errors))
+	}
+
+	// No concern stated is still a failed envelope, filed as unclassified.
+	bare := unusableEvidence("mystery", nil, repo, now)
+	if bare.Concern != "" || len(bare.Sources) != 0 || bare.Passed || bare.Outcome != OutcomeError {
+		t.Errorf("a leg with no declared concern = %+v", bare)
 	}
 }
