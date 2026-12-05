@@ -324,3 +324,80 @@ func keys(m map[string]concernSummary) []string {
 	}
 	return out
 }
+
+// intentEnvelope is the intent gate's envelope as it ships: no per-tool rows,
+// the concern declared at envelope level.
+func intentEnvelope(o Outcome) *envelope {
+	return &envelope{
+		ModuleName: "intent", Stage: "cross-cutting",
+		Tool: toolInfo{Name: "intent-gate"}, Concern: ConcernIntent,
+		Passed: true, Outcome: o,
+	}
+}
+
+// TestIntentConcernIsIndexedLast: the intent gate's verdict is filed under its
+// own question, after coverage, so adding it moved no existing row — and it is
+// no longer reported as unclassified.
+func TestIntentConcernIsIndexedLast(t *testing.T) {
+	if last := concernOrder[len(concernOrder)-1]; last != ConcernIntent {
+		t.Fatalf("concernOrder ends with %q, want intent after coverage", last)
+	}
+	if prev := concernOrder[len(concernOrder)-2]; prev != ConcernCoverage {
+		t.Fatalf("intent must follow coverage so no existing row moves; got %q before it", prev)
+	}
+
+	envs := []*envelope{
+		env("quality", row("coverage", ConcernCoverage, OutcomeClean, 0)),
+		intentEnvelope(OutcomeClean),
+	}
+	files, idx := buildConcerns(envs, []string{"01-quality.json", "02-intent.json"})
+
+	var order []string
+	for _, e := range idx.Concerns {
+		order = append(order, e.File)
+	}
+	want := []string{"concerns/coverage.json", "concerns/intent.json"}
+	if len(order) != len(want) || order[0] != want[0] || order[1] != want[1] {
+		t.Fatalf("index order = %v, want %v", order, want)
+	}
+	intent, ok := files["intent.json"]
+	if !ok {
+		t.Fatalf("no intent.json; got %v", keys(files))
+	}
+	if intent.Concern != ConcernIntent || len(intent.Tools) != 1 ||
+		intent.Tools[0].Part != "parts/02-intent.json" || intent.Tools[0].Tool != "intent-gate" {
+		t.Errorf("intent summary = %+v", intent)
+	}
+	if _, ok := files[unclassifiedFile]; ok {
+		t.Errorf("the intent row was filed under unclassified: %v", keys(files))
+	}
+	for _, c := range idx.NotAnswered {
+		if c == ConcernIntent {
+			t.Errorf("intent answered but listed under notAnswered: %v", idx.NotAnswered)
+		}
+	}
+
+	// The combined envelope's fold says the same thing.
+	rep := concernReport(envs)
+	if n := len(rep.Answered); n == 0 || rep.Answered[n-1].Concern != ConcernIntent {
+		t.Errorf("combined concerns.answered = %+v, want intent last", rep.Answered)
+	}
+}
+
+// TestIntentConcernIsNotAnsweredWithoutTheGate: a run with no intent-gate
+// envelope names intent as unanswered and writes no intent file — an empty
+// concerns/intent.json would claim a check that never ran.
+func TestIntentConcernIsNotAnsweredWithoutTheGate(t *testing.T) {
+	envs := []*envelope{env("quality", row("coverage", ConcernCoverage, OutcomeClean, 0))}
+	files, idx := buildConcerns(envs, []string{"01-quality.json"})
+	if _, ok := files["intent.json"]; ok {
+		t.Fatalf("intent.json written for a run with no intent gate")
+	}
+	if n := len(idx.NotAnswered); n == 0 || idx.NotAnswered[n-1] != ConcernIntent {
+		t.Fatalf("notAnswered = %v, want intent listed (last)", idx.NotAnswered)
+	}
+	rep := concernReport(envs)
+	if n := len(rep.NotAnswered); n == 0 || rep.NotAnswered[n-1] != ConcernIntent {
+		t.Errorf("combined concerns.notAnswered = %v, want intent", rep.NotAnswered)
+	}
+}

@@ -22,7 +22,10 @@ func (m *Precommit) Run(
     include []string,       // optional language override
     sastRulesets string,    // default "p/security-audit" ("auto" is refused)
     teamsWebhook *dagger.Secret, // optional; notification skipped if nil
-    runUrl string,          // optional CI run URL for Teams card
+    runUrl string,          // optional CI run URL: Teams card, comment, evidence run block
+    runId string,           // optional CI run id — evidence run block
+    runAttempt int,         // optional 1-based re-run attempt — evidence run block
+    headSha string,         // optional PR head, only when it differs from commitSha
     npmFeedUrl string,      // optional
     npmFeedRouting string,  // optional: registry (default) | npmrc
     npmToken *dagger.Secret,

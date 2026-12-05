@@ -9,9 +9,16 @@ func (m *Evidence) Wrap(
     ctx context.Context,
     envelopes []*dagger.File,  // evidence files from domain modules
     commitSha, branch, repoUrl string,
+    appId string, sourcePaths []string, // optional, supplied together
+    omitSbom bool,                      // optional
+    runUrl, runId string,               // optional run identity
+    runAttempt int,                     // optional, 1-based; 0 = not stated
+    headSha string,                     // optional PR head when it differs from commitSha
 ) (*dagger.Directory, error)
-// Returns directory with: combined-evidence.json, findings.sarif, sbom.cdx.json,
-//                         parts/NN-<module>.json, parts/index.json
+// Returns directory with: combined-evidence.json, findings.sarif,
+//                         sbom.cdx.json (absent under omitSbom),
+//                         parts/NN-<module>.json, parts/index.json,
+//                         concerns/<concern>.json, concerns/index.json
 ```
 
 ## Run locally
@@ -51,6 +58,22 @@ dagger -m ./src/cross-cutting/evidence call wrap \
   metadata is a final deterministic tiebreak, and list fields participate in
   the serialized deduplication key. See
   [finding metadata](../../security/README.md#finding-classification-metadata).
+- `combined.run` — the CI run that assembled the bundle: `url`, `id`,
+  `attempt` and `headSha` (schema 1.9). Written by this aggregator only, from
+  what `Wrap` was told; module envelopes never carry it. `repo.commitSha` keeps
+  naming the scanned commit, which on a pull request run is a synthesised merge
+  commit, so `headSha` names the pull request head beside it. A field nobody
+  stated is absent, and with none stated the `run` property is absent — never
+  an empty object or zeros. The logic is `ciRunIdentity` in the untagged
+  `runidentity.go`, so the unit suite reaches it. See
+  [specs/name-the-run-in-the-evidence.md](../../../specs/name-the-run-in-the-evidence.md).
+- `concerns/` — the run re-indexed by the question each row answers:
+  `concerns/<concern>.json` per answered concern, pointing into `parts/`, an
+  `unclassified.json` for rows whose producer declared none, and
+  `concerns/index.json` listing the answered concerns in `concernOrder` with
+  the rest under `notAnswered`. `intent` is the eleventh concern, last after
+  `coverage`. See
+  [specs/index-the-evidence-by-concern.md](../../../specs/index-the-evidence-by-concern.md).
 - `findings.sarif` — SARIF 2.1.0 with all runs concatenated. `uniqueRunIdentities`
   then guarantees no two runs share GitHub Code Scanning's (tool driver name,
   `automationDetails.id`) identity — a collision fails the *entire* upload since

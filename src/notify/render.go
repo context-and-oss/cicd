@@ -60,6 +60,9 @@ func buildMarkdown(pipelineName, runUrl string, env *envelope) string {
 	fmt.Fprintf(&sb, "## %s — %s\n\n", pipelineName, headline(env))
 	fmt.Fprintf(&sb, "| | |\n|---|---|\n")
 	fmt.Fprintf(&sb, "| **Commit** | %s |\n", cellCode(env.Repo.CommitSHA))
+	if head := headCommit(env); head != "" {
+		fmt.Fprintf(&sb, "| **Head commit** | %s |\n", cellCode(head))
+	}
 	fmt.Fprintf(&sb, "| **Branch** | %s |\n", cellCode(env.Repo.Branch))
 	fmt.Fprintf(&sb, "| **Findings** | %s |\n", humanCount(env.FindingsCount))
 	fmt.Fprintf(&sb, "| **Duration** | %s |\n", formatDuration(env.DurationMS))
@@ -85,6 +88,25 @@ func buildMarkdown(pipelineName, runUrl string, env *envelope) string {
 		fmt.Fprintf(&sb, "\n[→ View run](%s)\n", runUrl)
 	}
 	return sb.String()
+}
+
+// headCommit is the pull request head to name beside the scanned commit, or ""
+// when there is nothing to add.
+//
+// On a pull request run the scanned commit is the merge commit the CI system
+// synthesised, which a reviewer cannot find in the pull request; the head is
+// the commit they pushed. Shown only when the aggregator recorded one and it
+// differs from the scanned commit — repeating the same SHA under a second
+// label would suggest two commits were involved.
+func headCommit(env *envelope) string {
+	if env.Run == nil {
+		return ""
+	}
+	head := strings.TrimSpace(env.Run.HeadSHA)
+	if head == "" || head == env.Repo.CommitSHA {
+		return ""
+	}
+	return head
 }
 
 // writeSeverityTable breaks the finding count down by severity, and says so

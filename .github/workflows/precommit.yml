@@ -631,6 +631,10 @@ jobs:
           # an empty --diff used to stand in for both "nothing to scope" and
           # "could not compute", and the gates cannot tell those apart.
           if [ -n "${CHANGE_DIFF_FILE:-}" ]; then extra+=(--diff "$CHANGE_DIFF_FILE"); fi
+          # Name the run in the evidence. A pull_request run scans the merge
+          # commit GitHub synthesised, so the head commit is passed as well —
+          # only on such a run, and only when it differs from what was scanned.
+          if [ -n "${PR_HEAD_SHA:-}" ] && [ "$PR_HEAD_SHA" != "$GITHUB_SHA" ]; then extra+=(--head-sha "$PR_HEAD_SHA"); fi
 
           run_with_disk_guard dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/precommit@v6.0.1 call run \
             --src . \
@@ -639,6 +643,8 @@ jobs:
             --branch "${GITHUB_REF_NAME}" \
             --repo-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --run-id "${GITHUB_RUN_ID}" \
+            --run-attempt "${GITHUB_RUN_ATTEMPT}" \
             --npm-feed-url "$NPM_FEED_URL" \
             --npm-token env:NPM_FEED_TOKEN \
             --nuget-feed-url "$NUGET_FEED_URL" \
@@ -649,6 +655,7 @@ jobs:
           TEAMS_WEBHOOK: ${{ secrets.TEAMS_WEBHOOK }}
           NPM_FEED_TOKEN: ${{ secrets.NPM_FEED_TOKEN }}
           NUGET_FEED_TOKEN: ${{ secrets.NUGET_FEED_TOKEN }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           FAIL_ON: ${{ inputs.fail-on }}
           NPM_FEED_URL: ${{ inputs.npm-feed-url }}
           NPM_FEED_ROUTING: ${{ inputs.npm-feed-routing }}

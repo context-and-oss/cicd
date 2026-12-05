@@ -138,6 +138,7 @@ jobs:
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           CHANGE_DIFF_FILE: ${{ steps.change-diff.outputs.file }}
           # Approved machine-origin path (design.md "Approved human decisions"
           # #1): only ever set for a pull_request whose actor is exactly
@@ -231,6 +232,10 @@ jobs:
           # an empty --diff used to stand in for both "nothing to scope" and
           # "could not compute", and the gates cannot tell those apart.
           if [ -n "${CHANGE_DIFF_FILE:-}" ]; then extra+=(--diff "$CHANGE_DIFF_FILE"); fi
+          # Name the run in the evidence. A pull_request run scans the merge
+          # commit GitHub synthesised, so the head commit is passed as well —
+          # only on such a run, and only when it differs from what was scanned.
+          if [ -n "${PR_HEAD_SHA:-}" ] && [ "$PR_HEAD_SHA" != "$COMMIT_SHA" ]; then extra+=(--head-sha "$PR_HEAD_SHA"); fi
 
           dagger -m ./src/composites/precommit call run \
             --src . \
@@ -245,6 +250,8 @@ jobs:
             --branch "$BRANCH_NAME" \
             --repo-url "$REPO_URL" \
             --run-url "$RUN_URL" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
             "${extra[@]}" \
             export --path ./audit-evidence
 

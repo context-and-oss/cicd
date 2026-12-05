@@ -75,7 +75,13 @@ func buildEnvelope(commitSha, branch, repoUrl string, findings []IntentFinding, 
 		// CLEAN or FINDINGS here; markNonRun turns it into ERROR when the
 		// artifact search could not complete, which is the one failure that
 		// still has an envelope to report into.
-		Outcome:            scanOutcome(true, len(findings)),
+		Outcome: scanOutcome(true, len(findings)),
+		// The question this gate answers, declared here rather than mapped
+		// from the module name by the aggregator. markNonRun leaves it alone:
+		// a check that could not complete is still the intent check, and
+		// filing its ERROR under "unclassified" would move the failure out of
+		// the row a reader looks for it in.
+		Concern:            ConcernIntent,
 		FailOnSeverity:     threshold,
 		FindingsCount:      len(findings),
 		FindingsBySeverity: bySeverity,
@@ -130,6 +136,10 @@ func buildNotRequiredEnvelope(commitSha, branch, repoUrl, failOn string, duratio
 	// to anything that knows this module's format; this says it to everything
 	// that does not.
 	env.Outcome = OutcomeSkipped
+	// Stated again, not left to buildEnvelope: a switched-off gate must be
+	// filed as SKIPPED under its own question, and that must not depend on
+	// this function continuing to start from buildEnvelope.
+	env.Concern = ConcernIntent
 	return env
 }
 

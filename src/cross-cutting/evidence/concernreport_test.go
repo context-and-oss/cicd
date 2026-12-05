@@ -87,7 +87,7 @@ func TestARunThatDeclaredNothingStillSaysSo(t *testing.T) {
 		t.Errorf("unclassified rollup names concern %q", got.Concerns.Answered[0].Concern)
 	}
 	if len(got.Concerns.NotAnswered) != len(concernOrder) {
-		t.Errorf("notAnswered = %v, want all ten", got.Concerns.NotAnswered)
+		t.Errorf("notAnswered = %v, want all eleven", got.Concerns.NotAnswered)
 	}
 }
 

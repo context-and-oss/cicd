@@ -19,7 +19,7 @@ import (
 // 1.1.0 is the first version this repository can prove describes what it
 // ships. 1.0.0 named several different shapes over its life and no consumer
 // should treat it as identifying any one of them.
-const evidenceSchemaVersion = "1.8.0"
+const evidenceSchemaVersion = "1.9.0"
 
 type Severity string
 
@@ -108,6 +108,12 @@ const (
 	ConcernIaC Concern = "iac"
 	// ConcernDAST: analysis of the running application.
 	ConcernDAST Concern = "dast"
+	// ConcernIntent: whether the change carries the intent artifact the
+	// intent gate asks for. Declared by the intent gate on every envelope it
+	// builds — required, not required and could not complete alike — so a
+	// gate that was switched off is filed under its own question as SKIPPED
+	// rather than under "unclassified".
+	ConcernIntent Concern = "intent"
 )
 
 type Outcome string
@@ -151,6 +157,32 @@ type toolInfo struct {
 	Name    string   `json:"name"`
 	Version string   `json:"version"`
 	Args    []string `json:"args,omitempty"`
+}
+
+// RunIdentity is the CI run that produced a combined envelope.
+//
+// Repo.CommitSHA is the commit that was SCANNED. On a pull_request event that
+// is the merge commit the CI system synthesised, a SHA that exists nowhere in
+// the pull request's history, so a reader holding only combined-evidence.json
+// could neither find the run that wrote it nor tell which head commit it
+// judged. This block carries both, as an addition: CommitSHA keeps its meaning.
+//
+// Every field is what the caller stated and nothing is derived. A field the
+// caller did not state is absent — never "", never 0 — because a zero attempt
+// or an empty URL would read as a fact about a run nobody described. When no
+// field was stated the whole block is absent.
+type RunIdentity struct {
+	// URL is the run's page in the CI system.
+	URL string `json:"url,omitempty"`
+	// ID is the CI system's identifier for the run. A string, because a
+	// GitHub run id has outgrown a 32-bit integer.
+	ID string `json:"id,omitempty"`
+	// Attempt is the 1-based re-run ordinal of the run, when the CI system
+	// counts re-runs. Two attempts of one run share URL and ID.
+	Attempt int `json:"attempt,omitempty"`
+	// HeadSHA is the pull request's head commit, stated only on a pull
+	// request run where it differs from Repo.CommitSHA.
+	HeadSHA string `json:"headSha,omitempty"`
 }
 
 type repoContext struct {
@@ -368,7 +400,7 @@ type ConcernRollup struct {
 //
 // NotAnswered is the half that keeps this from becoming the failure it was
 // built to fix. A reader shown seven concerns can see which seven are there;
-// they cannot see that ten exist, so an absent SAST rollup reads identically
+// they cannot see that eleven exist, so an absent SAST rollup reads identically
 // to a clean one. Listing the unanswered concerns supplies the denominator the
 // list itself cannot.
 //
@@ -393,6 +425,13 @@ type envelope struct {
 	Stage      string      `json:"stage"`
 	Tool       toolInfo    `json:"tool"`
 	Repo       repoContext `json:"repo"`
+
+	// Run names the CI run that assembled this document, and the pull request
+	// head when that is a different commit from Repo.CommitSHA. Written by the
+	// aggregator only, from what its caller stated; nil on module envelopes and
+	// nil when the caller stated nothing, never an empty object. See
+	// RunIdentity.
+	Run *RunIdentity `json:"run,omitempty"`
 
 	TimestampUTC time.Time `json:"timestampUtc"`
 	DurationMS   int64     `json:"durationMs"`
