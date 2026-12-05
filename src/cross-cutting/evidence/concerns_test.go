@@ -330,7 +330,7 @@ func keys(m map[string]concernSummary) []string {
 func intentEnvelope(o Outcome) *envelope {
 	return &envelope{
 		ModuleName: "intent", Stage: "cross-cutting",
-		Tool: toolInfo{Name: "intent-check"}, Concern: ConcernIntent,
+		Tool: toolInfo{Name: "intent-gate"}, Concern: ConcernIntent,
 		Passed: true, Outcome: o,
 	}
 }
@@ -365,7 +365,7 @@ func TestIntentConcernIsIndexedLast(t *testing.T) {
 		t.Fatalf("no intent.json; got %v", keys(files))
 	}
 	if intent.Concern != ConcernIntent || len(intent.Tools) != 1 ||
-		intent.Tools[0].Part != "parts/02-intent.json" || intent.Tools[0].Tool != "intent-check" {
+		intent.Tools[0].Part != "parts/02-intent.json" || intent.Tools[0].Tool != "intent-gate" {
 		t.Errorf("intent summary = %+v", intent)
 	}
 	if _, ok := files[unclassifiedFile]; ok {
