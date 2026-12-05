@@ -19,6 +19,8 @@ type appRunOptions struct {
 	parallelism                                                int
 	prepared                                                   *dagger.Container
 	prepareLanguage, prepareTestLabel, runURL                  string
+	runID, headSHA                                             string
+	runAttempt                                                 int
 	// Resolved in the app's source view (scoped), not the whole checkout.
 	archiveGitleaksConfig, archiveGitleaksIgnore string
 }
@@ -130,6 +132,6 @@ func runApp(ctx context.Context, src *dagger.Directory, c appConfig, o appRunOpt
 		capture("build", "artifact-attestation", "", dag.Build().NoArtifact(o.commitSha, o.branch, o.repoUrl, dagger.BuildNoArtifactOpts{SbomDisabled: true}))
 	}
 	// No renderer, notification, SARIF upload or Pages call.
-	audit := dag.Evidence().Wrap(parts, o.commitSha, o.branch, o.repoUrl, dagger.EvidenceWrapOpts{AppID: c.ID, SourcePaths: c.Paths, OmitSbom: true})
+	audit := dag.Evidence().Wrap(parts, o.commitSha, o.branch, o.repoUrl, dagger.EvidenceWrapOpts{AppID: c.ID, SourcePaths: c.Paths, OmitSbom: true, RunURL: o.runURL, RunID: o.runID, RunAttempt: o.runAttempt, HeadSha: o.headSHA})
 	return retainArtifact(audit, payload, o.artifact, o.commitSha, o.branch, o.repoUrl, o.runURL, c.ID, o.toolchainImage, ""), nil
 }

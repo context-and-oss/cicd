@@ -31,7 +31,7 @@ func TestTheReportAnswersTheQuestionAReaderAsks(t *testing.T) {
 }
 
 // TestAConcernNobodyAnsweredIsNamed. This is the failure the section exists to
-// prevent: seven rows in a table give a reader no way to see that ten
+// prevent: seven rows in a table give a reader no way to see that eleven
 // questions exist, so an absent SAST row reads exactly like a clean one.
 func TestAConcernNobodyAnsweredIsNamed(t *testing.T) {
 	got := renderConcerns(&ConcernReport{

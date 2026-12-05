@@ -35,6 +35,9 @@ var concernOrder = []Concern{
 	ConcernLint,
 	ConcernTests,
 	ConcernCoverage,
+	// Last, so adding it moved no existing row: a diff between a bundle from
+	// before it existed and one from after shows one new line, not a reorder.
+	ConcernIntent,
 }
 
 // unclassifiedFile holds the rows whose producer declared no concern.
@@ -83,7 +86,7 @@ type concernSummary struct {
 }
 
 // concernEntry is one row of concerns/index.json: what a concern file is and
-// what it said, so a reader can scan the run without opening ten documents.
+// what it said, so a reader can scan the run without opening eleven documents.
 //
 // It embeds ConcernRollup rather than restating its fields, so the index and
 // the combined envelope's concerns block cannot drift into saying different
@@ -99,7 +102,7 @@ type concernEntry struct {
 //
 // NotAnswered is the field that stops this directory from becoming the failure
 // class it was built to fix. A reader handed seven concern files can see which
-// seven are there; they cannot see that ten exist, so "no SAST file" reads
+// seven are there; they cannot see that eleven exist, so "no SAST file" reads
 // identically to "no SAST problem". Listing the unanswered ones supplies the
 // denominator.
 //
@@ -274,7 +277,7 @@ func concernRows(envs []*envelope, names []string) map[Concern][]concernRow {
 //
 // Always non-nil for a run that was aggregated at all, including a run whose
 // producers declared nothing. That case is an empty Answered beside a
-// NotAnswered naming all ten, which is the honest report of it — nil would say
+// NotAnswered naming all eleven, which is the honest report of it — nil would say
 // "nobody folded this", which would be untrue.
 func concernReport(envs []*envelope) *ConcernReport {
 	byConcern := concernRows(envs, nil)

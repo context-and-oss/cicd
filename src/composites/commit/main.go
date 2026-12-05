@@ -203,9 +203,22 @@ func (m *Commit) Run(
 	// Teams incoming webhook URL for notifications.
 	// +optional
 	teamsWebhook *dagger.Secret,
-	// CI pipeline run URL shown in the Teams notification.
+	// CI pipeline run URL, recorded in the evidence run block and shown in the Teams notification.
 	// +optional
 	runUrl string,
+	// CI system's identifier for the run (GitHub run id, Azure DevOps build
+	// id), recorded in combined-evidence.json's run block.
+	// +optional
+	runId string,
+	// The run's 1-based re-run attempt, recorded in the run block.
+	// +optional
+	runAttempt int,
+	// Pull request head commit, passed only on a pull request run where it
+	// differs from commitSha (the scanned merge commit). Recorded in the run
+	// block and named in the pull request comment; commitSha keeps naming the
+	// commit that was scanned.
+	// +optional
+	headSha string,
 	// Optional app identity selects evidence-only application execution.
 	// +optional
 	appId string,
@@ -267,7 +280,7 @@ func (m *Commit) Run(
 			commitSha: commitSha, branch: branch, repoUrl: repoUrl,
 			buildCmd: buildCmd, outputPath: outputPath, toolchainImage: toolchainImage,
 			npmFeedURL: npmFeedUrl, npmFeedRouting: npmFeedRouting, npmToken: npmToken, nugetFeedURL: nugetFeedUrl, nugetToken: nugetToken,
-			licenseGate: licenseGate, licenseAllow: licenseAllow, parallelism: parallelism, prepared: prepared, prepareLanguage: prepareLanguage, prepareTestLabel: prepareTestLabel, runURL: runUrl,
+			licenseGate: licenseGate, licenseAllow: licenseAllow, parallelism: parallelism, prepared: prepared, prepareLanguage: prepareLanguage, prepareTestLabel: prepareTestLabel, runURL: runUrl, runID: runId, runAttempt: runAttempt, headSHA: headSha,
 			archiveGitleaksConfig: archiveGitleaksConfig, archiveGitleaksIgnore: archiveGitleaksIgnore})
 	}
 	// Source gate: every code check runs for every shape via one stage-2 call.
@@ -423,6 +436,9 @@ func (m *Commit) Run(
 		branch:       branch,
 		repoUrl:      repoUrl,
 		runUrl:       runUrl,
+		runId:        runId,
+		runAttempt:   runAttempt,
+		headSha:      headSha,
 		teamsWebhook: teamsWebhook,
 	})
 	artifactPlatform := ""

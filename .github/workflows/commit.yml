@@ -467,6 +467,7 @@ jobs:
       - name: Run commit composite
         id: execute
         env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RATCHET_MODE: ${{ inputs.coverage-gate }}
           RATCHET_TOLERANCE: ${{ inputs.coverage-tolerance }}
           RATCHET_BASELINE: ${{ steps.baseline.outputs.file }}
@@ -721,6 +722,10 @@ jobs:
           # an empty --diff used to stand in for both "nothing to scope" and
           # "could not compute", and the gates cannot tell those apart.
           if [ -n "${CHANGE_DIFF_FILE:-}" ]; then extra+=(--diff "$CHANGE_DIFF_FILE"); fi
+          # Name the run in the evidence. A pull_request run scans the merge
+          # commit GitHub synthesised, so the head commit is passed as well —
+          # only on such a run, and only when it differs from what was scanned.
+          if [ -n "${PR_HEAD_SHA:-}" ] && [ "$PR_HEAD_SHA" != "$GITHUB_SHA" ]; then extra+=(--head-sha "$PR_HEAD_SHA"); fi
 
           # Never merge a fresh export with an earlier candidate or verdict.
           rm -rf -- ./audit-evidence
@@ -732,6 +737,8 @@ jobs:
             --branch "${GITHUB_REF_NAME}" \
             --repo-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --run-id "${GITHUB_RUN_ID}" \
+            --run-attempt "${GITHUB_RUN_ATTEMPT}" \
             --npm-feed-url "$NPM_FEED_URL" \
             --npm-token env:NPM_FEED_TOKEN \
             --nuget-feed-url "$NUGET_FEED_URL" \

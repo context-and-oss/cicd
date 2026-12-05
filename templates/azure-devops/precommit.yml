@@ -405,6 +405,20 @@ steps:
       # could not scope. An empty --diff used to stand in for both.
       CHANGE_DIFF_FILE="$(Agent.TempDirectory)/change.diff"
       if [ -s "$CHANGE_DIFF_FILE" ]; then extra+=(--diff "$CHANGE_DIFF_FILE"); fi
+      # Name the run in the evidence: the build id, the job attempt, and — on
+      # a pull request build, which scans a merge commit — the head commit.
+      # The attempt and the head are passed only when they exist. ADO expands
+      # an undefined variable to its own literal macro text, so that form is
+      # excluded with the empty one, and a head equal to the scanned commit
+      # adds nothing.
+      case "${SYSTEM_JOBATTEMPT:-}" in
+        ''|*[!0-9]*) ;;
+        *) extra+=(--run-attempt "$SYSTEM_JOBATTEMPT") ;;
+      esac
+      case "${PR_HEAD_SHA:-}" in
+        ''|'$('*|"$BUILD_SOURCEVERSION") ;;
+        *) extra+=(--head-sha "$PR_HEAD_SHA") ;;
+      esac
       dagger -m github.com/context-and-oss/cicd/src/composites/precommit@v6.0.1 call run \
         --src . \
         --fail-on HIGH \
@@ -412,10 +426,12 @@ steps:
         --branch "$BUILD_SOURCEBRANCHNAME" \
         --repo-url "$(Build.Repository.Uri)" \
         --run-url "$(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)" \
+        --run-id "$(Build.BuildId)" \
         "${extra[@]}" \
         export --path ./audit-evidence
     displayName: Run precommit composite
     env:
+      PR_HEAD_SHA: $(System.PullRequest.SourceCommitId)
       NODE_PROJECT_LIMIT: $(NODE_PROJECT_LIMIT)
       PARALLELISM: $(PARALLELISM)
       REQUIRE_INTENT: $(REQUIRE_INTENT)

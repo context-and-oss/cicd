@@ -69,10 +69,31 @@ func (m *Evidence) Wrap(
 	// Records explicit SKIPPED evidence; repository mode keeps its normal SBOM.
 	// +optional
 	omitSbom bool,
+	// URL of the CI run that produced this evidence. Recorded in
+	// combined-evidence.json's run block.
+	// +optional
+	runUrl string,
+	// The CI system's identifier for the run (GitHub run id, Azure DevOps
+	// build id). Recorded in the run block.
+	// +optional
+	runId string,
+	// The run's 1-based re-run attempt, when the CI system counts them.
+	// Recorded in the run block; 0 means not stated.
+	// +optional
+	runAttempt int,
+	// The pull request head commit, on a pull request run where it differs
+	// from commitSha (the scanned, synthesised merge commit). Recorded in the
+	// run block; commitSha keeps naming the commit that was scanned.
+	// +optional
+	headSha string,
 ) (*dagger.Directory, error) {
 	start := time.Now()
 	if (appId == "") != (len(sourcePaths) == 0) {
 		return nil, fmt.Errorf("app-id and source-paths must be supplied together")
+	}
+	run, err := ciRunIdentity(runUrl, runId, runAttempt, headSha)
+	if err != nil {
+		return nil, err
 	}
 	repo := repoContext{RepoURL: repoUrl, CommitSHA: commitSha, Branch: branch, AppID: appId, SourcePaths: sourcePaths}
 
@@ -125,6 +146,7 @@ func (m *Evidence) Wrap(
 		raws = append(raws, string(data))
 	}
 	combined := buildCombined(moduleName, moduleStage, repo, envs, start)
+	combined.Run = run
 	if appId != "" {
 		combined.Warnings = append(combined.Warnings, "Application scope is caller-declared; complete command scope is not inferred.")
 	}

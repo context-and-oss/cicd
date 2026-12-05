@@ -23,7 +23,23 @@ type auditOpts struct {
 	branch       string
 	repoUrl      string
 	runUrl       string
+	runId        string
+	runAttempt   int
+	headSha      string
 	teamsWebhook *dagger.Secret
+}
+
+// wrapOpts hands the run's identity to the aggregator, which records it in
+// combined-evidence.json's run block. Both Wrap calls take the same value: the
+// second one's output replaces the first's, and a run block present only on
+// the first would vanish exactly when a Teams webhook was configured.
+func (o auditOpts) wrapOpts() dagger.EvidenceWrapOpts {
+	return dagger.EvidenceWrapOpts{
+		RunURL:     o.runUrl,
+		RunID:      o.runId,
+		RunAttempt: o.runAttempt,
+		HeadSha:    o.headSha,
+	}
 }
 
 // finishAudit aggregates evidence files into the audit directory, posts an
@@ -32,6 +48,7 @@ func finishAudit(evidenceFiles []*dagger.File, pipeline string, opts auditOpts) 
 	auditDir := dag.Evidence().Wrap(
 		evidenceFiles,
 		opts.commitSha, opts.branch, opts.repoUrl,
+		opts.wrapOpts(),
 	)
 
 	// The Teams delivery is evidence like any other leg. Whether a card was

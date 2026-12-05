@@ -102,7 +102,9 @@ claims remains a human review responsibility. See
 The envelope's `genericReport` (format `intent-gate`) carries `required`, the
 tool version and the findings list; `findingsBySeverity` maps rule severities
 onto the shared scale (`error` → HIGH, `warn` → MEDIUM). `passed` is false
-when any finding reaches `fail-on`. The pull-request comment that `notify`
+when any finding reaches `fail-on`. Every envelope declares `concern: intent`
+— required, not required and could not complete alike — so the aggregator
+files it under `concerns/intent.json` rather than `unclassified`. The pull-request comment that `notify`
 renders prints the findings and warnings verbatim, including a scope warning
 when coupling judged newly introduced references in modified artifacts. This
 narrowing applies to coupling only, not to presence or the other prose rules.

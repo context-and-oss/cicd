@@ -429,6 +429,20 @@ steps:
       if [ -s "$CHANGE_DIFF_FILE" ]; then extra+=(--diff "$CHANGE_DIFF_FILE"); fi
       # Export into a clean destination on hosted and reused agents alike.
       rm -rf -- ./audit-evidence ./commit-build
+      # Name the run in the evidence: the build id, the job attempt, and — on
+      # a pull request build, which scans a merge commit — the head commit.
+      # The attempt and the head are passed only when they exist. ADO expands
+      # an undefined variable to its own literal macro text, so that form is
+      # excluded with the empty one, and a head equal to the scanned commit
+      # adds nothing.
+      case "${SYSTEM_JOBATTEMPT:-}" in
+        ''|*[!0-9]*) ;;
+        *) extra+=(--run-attempt "$SYSTEM_JOBATTEMPT") ;;
+      esac
+      case "${PR_HEAD_SHA:-}" in
+        ''|'$('*|"$BUILD_SOURCEVERSION") ;;
+        *) extra+=(--head-sha "$PR_HEAD_SHA") ;;
+      esac
       dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/commit@v6.0.1 call run \
         --src . \
         --artifact "${ARTIFACT:-container}" \
@@ -437,10 +451,12 @@ steps:
         --branch "$BUILD_SOURCEBRANCHNAME" \
         --repo-url "$(Build.Repository.Uri)" \
         --run-url "$(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)" \
+        --run-id "$(Build.BuildId)" \
         "${extra[@]}" \
         export --path ./audit-evidence
     displayName: Run commit composite
     env:
+      PR_HEAD_SHA: $(System.PullRequest.SourceCommitId)
       NODE_PROJECT_LIMIT: $(NODE_PROJECT_LIMIT)
       PARALLELISM: $(PARALLELISM)
       PREPARE_CMD: $(PREPARE_CMD)

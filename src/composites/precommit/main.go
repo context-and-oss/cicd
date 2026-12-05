@@ -40,9 +40,22 @@ func (m *Precommit) Run(
 	// Teams incoming webhook URL for notifications.
 	// +optional
 	teamsWebhook *dagger.Secret,
-	// CI pipeline run URL shown in the Teams notification.
+	// CI pipeline run URL, recorded in the evidence run block and shown in the Teams notification.
 	// +optional
 	runUrl string,
+	// CI system's identifier for the run (GitHub run id, Azure DevOps build
+	// id), recorded in combined-evidence.json's run block.
+	// +optional
+	runId string,
+	// The run's 1-based re-run attempt, recorded in the run block.
+	// +optional
+	runAttempt int,
+	// Pull request head commit, passed only on a pull request run where it
+	// differs from commitSha (the scanned merge commit). Recorded in the run
+	// block and named in the pull request comment; commitSha keeps naming the
+	// commit that was scanned.
+	// +optional
+	headSha string,
 	// Internal npm registry URL.
 	// +optional
 	npmFeedUrl string,
@@ -242,6 +255,9 @@ func (m *Precommit) Run(
 		branch:       branch,
 		repoUrl:      repoUrl,
 		runUrl:       runUrl,
+		runId:        runId,
+		runAttempt:   runAttempt,
+		headSha:      headSha,
 		teamsWebhook: teamsWebhook,
 	}), nil
 }

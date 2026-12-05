@@ -203,6 +203,7 @@ jobs:
       - name: Execute app checks and collect evidence
         id: execute
         env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           APP_ID: ${{ inputs.app-id }}
           SOURCE_PATHS: ${{ inputs.source-paths }}
           LINT_LEGS: ${{ inputs.lint-legs }}
@@ -281,8 +282,13 @@ jobs:
           # refused policy input into a silently narrowed allowlist.
           _license_flags --license-allow "$LICENSE_ALLOW" || exit 1
           _license_flags --license-exclude "$LICENSE_EXCLUDE" || exit 1
+          # Name the run in the evidence. A pull_request run scans the merge
+          # commit GitHub synthesised, so the head commit is passed as well —
+          # only on such a run, and only when it differs from what was scanned.
+          if [ -n "${PR_HEAD_SHA:-}" ] && [ "$PR_HEAD_SHA" != "$GITHUB_SHA" ]; then extra+=(--head-sha "$PR_HEAD_SHA"); fi
           dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/commit@v6.0.1 call run \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
             --src . --app-id "$APP_ID" --lint-legs "$LINT_LEGS" --test-legs "$TEST_LEGS" \
             --artifact "$ARTIFACT" \
             --fail-on "$FAIL_ON" --sast-rulesets "$SAST_RULESETS" --license-gate "$LICENSE_GATE" \

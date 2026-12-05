@@ -56,6 +56,7 @@ var definitionFor = map[string]reflect.Type{
 	"evidence-envelope-v1": reflect.TypeOf(evidence.Envelope{}),
 	"toolInfo":             reflect.TypeOf(evidence.ToolInfo{}),
 	"repoContext":          reflect.TypeOf(evidence.RepoContext{}),
+	"runIdentity":          reflect.TypeOf(evidence.RunIdentity{}),
 	"finding":              reflect.TypeOf(evidence.Finding{}),
 	"testCounts":           reflect.TypeOf(evidence.TestCounts{}),
 	"sourceStatus":         reflect.TypeOf(evidence.SourceStatus{}),

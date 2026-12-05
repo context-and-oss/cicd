@@ -203,6 +203,7 @@ only ever set in the direction that works.
 | `--evidence` | required | the host file exported from `scan` |
 | `--commit-sha`, `--branch`, `--repo-url` | required | provenance |
 | `--teams-webhook`, `--run-url` | — | notification |
+| `--run-id`, `--run-attempt`, `--head-sha` | — | run identity recorded in `combined-evidence.json`'s `run` block; `--head-sha` only on a pull request run where it differs from `--commit-sha` |
 
 ## Module: `security.scan-web`
 

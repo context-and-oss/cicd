@@ -739,6 +739,11 @@
     ],
     "flags": [
       {
+        "flag": "head-sha",
+        "variable": "PR_HEAD_SHA",
+        "reason": "The pull request head commit exists only on a pull request run. Elsewhere it arrives as an empty value (GitHub) or the literal $(System.PullRequest.SourceCommitId) (Azure DevOps), and the evidence would then name a head commit nobody stated. It is passed only when set and different from the scanned commit."
+      },
+      {
         "flag": "teams-webhook",
         "variable": "TEAMS_WEBHOOK",
         "reason": "A Teams incoming webhook is opt-in. Unset, it reaches the composite as an empty Secret (GitHub) or the literal $(TEAMS_WEBHOOK) (Azure DevOps), and notify then reports a channel nobody configured on every run."

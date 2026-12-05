@@ -37,7 +37,8 @@
         "tests",
         "coverage",
         "iac",
-        "dast"
+        "dast",
+        "intent"
       ]
     },
     "examined": {
@@ -124,6 +125,18 @@
           }
         }
       },
+      "additionalProperties": false
+    },
+    "runIdentity": {
+      "description": "The CI run that assembled a combined envelope, as its caller stated it. Written by the aggregator only and absent on module envelopes. repo.commitSha stays the commit that was scanned; on a pull request run that is a merge commit, so headSha names the pull request head as well. Every property is optional and a property nobody stated is absent, never empty or zero; when none was stated the whole block is absent.",
+      "type": "object",
+      "properties": {
+        "url": { "type": "string", "minLength": 1 },
+        "id": { "type": "string", "minLength": 1 },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "headSha": { "type": "string", "minLength": 1 }
+      },
+      "minProperties": 1,
       "additionalProperties": false
     },
     "repoContext": {
@@ -370,7 +383,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "1.8.0"
+          "const": "1.9.0"
         },
         "moduleName": {
           "type": "string"
@@ -383,6 +396,9 @@
         },
         "repo": {
           "$ref": "#/$defs/repoContext"
+        },
+        "run": {
+          "$ref": "#/$defs/runIdentity"
         },
         "timestampUtc": {
           "type": "string",
