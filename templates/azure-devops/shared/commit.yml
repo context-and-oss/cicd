@@ -445,7 +445,7 @@ steps:
         ''|'$('*|"$BUILD_SOURCEVERSION") ;;
         *) extra+=(--head-sha "$PR_HEAD_SHA") ;;
       esac
-      dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/commit@v6.3.0 call run \
+      dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/commit@v6.4.0 call run \
         --src . \
         --artifact "${ARTIFACT:-container}" \
         --fail-on HIGH \
