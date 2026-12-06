@@ -64,6 +64,7 @@ var definitionFor = map[string]reflect.Type{
 	"ruleSet":              reflect.TypeOf(evidence.RuleSet{}),
 	"concernRollup":        reflect.TypeOf(evidence.ConcernRollup{}),
 	"concernReport":        reflect.TypeOf(evidence.ConcernReport{}),
+	"omission":             reflect.TypeOf(evidence.Omission{}),
 }
 
 var (

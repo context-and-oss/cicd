@@ -27,7 +27,8 @@ func deferredAppDependencies(envs []*envelope, repo repoContext, now time.Time) 
 		GenericFormat: "assessment-status", GenericReport: json.RawMessage(`{"sbomGenerated":false,"dependencyAssessment":"not-assessed","reason":"monorepo-support-deferred"}`)}
 	for _, concern := range []Concern{ConcernSBOM, ConcernSCA, ConcernLicenses} {
 		e.Sources = append(e.Sources, SourceStatus{ModuleName: moduleName, Stage: "commit", Tool: "deferred-dependencies",
-			Scope: "application-dependencies", Concern: concern, Passed: true, Outcome: OutcomeSkipped, WarningsCount: 1})
+			Scope: "application-dependencies", Concern: concern, Passed: true, Outcome: OutcomeSkipped, WarningsCount: 1,
+			Warnings: []string{appDependencyDeferralWarning}})
 	}
 	return e, nil
 }

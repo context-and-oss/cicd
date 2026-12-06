@@ -130,6 +130,7 @@ func unusableEvidence(name string, concerns []Concern, repo repoContext, now tim
 				Passed:      false,
 				Outcome:     OutcomeError,
 				ErrorsCount: len(e.Errors),
+				Errors:      e.Errors,
 			})
 		}
 	}

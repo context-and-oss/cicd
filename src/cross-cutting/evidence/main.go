@@ -811,5 +811,10 @@ func envelopeRows(e *envelope) []SourceStatus {
 		FindingsCount: e.FindingsCount,
 		ErrorsCount:   len(e.Errors),
 		WarningsCount: len(e.Warnings),
+		// The row is the envelope, so the envelope's texts are the row's own
+		// and attributing them is no guess. A fused module, which declares
+		// its own rows above, attributes its texts there.
+		Errors:   e.Errors,
+		Warnings: e.Warnings,
 	}}
 }

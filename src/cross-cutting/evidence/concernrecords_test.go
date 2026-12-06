@@ -273,3 +273,50 @@ func TestConcernRecordsLeaveTheirInputsAlone(t *testing.T) {
 		t.Errorf("inputs were changed: summaries %v, index %d entries (was %d)", keys(sums), len(idx.Concerns), before)
 	}
 }
+
+// TestAConcernFileSaysWhatItsToolsLeftOut: a concern with zero findings and
+// suppressed or accepted ones beside it is not a clean answer, and the file
+// says so as numbers, summed over its tools, with each tool's own texts on
+// its row.
+func TestAConcernFileSaysWhatItsToolsLeftOut(t *testing.T) {
+	sast := env("security",
+		SourceStatus{ModuleName: "security", Tool: "opengrep", Concern: ConcernSAST, Passed: true, Outcome: OutcomeClean,
+			WarningsCount: 1, Warnings: []string{"opengrep: 2 findings suppressed in source"},
+			Omitted: []Omission{{OmissionSuppressed, 2}}},
+		SourceStatus{ModuleName: "security", Tool: "zizmor", Concern: ConcernSAST, Passed: true, Outcome: OutcomeClean,
+			Omitted: []Omission{{OmissionSuppressed, 3}, {OmissionAccepted, 1}}},
+		SourceStatus{ModuleName: "security", Tool: "trivy", Concern: ConcernSCA, Passed: true, Outcome: OutcomeClean},
+	)
+	files, _ := records(t, []*envelope{sast}, []string{"01-security.json"}, nil, false)
+
+	if got := files["sast.json"].Omitted; !reflect.DeepEqual(got, []Omission{{OmissionSuppressed, 5}, {OmissionAccepted, 1}}) {
+		t.Errorf("sast omitted = %+v, want 5 suppressed then 1 accepted", got)
+	}
+	if got := files["sast.json"].Tools[0].Warnings; !reflect.DeepEqual(got, []string{"opengrep: 2 findings suppressed in source"}) {
+		t.Errorf("opengrep row warnings = %v", got)
+	}
+	if got := files["sca.json"].Omitted; got != nil {
+		t.Errorf("sca omitted = %+v, want none", got)
+	}
+	data, _ := json.Marshal(files["sca.json"])
+	if strings.Contains(string(data), `"omitted":[`) {
+		t.Errorf("a concern that omitted nothing encodes an omitted list: %s", data)
+	}
+}
+
+// TestOmissionsFoldInAFixedOrderAndKeepWhatTheyCannotName: two runs with the
+// same omissions write the same bytes, and a reason this version does not
+// know is still a count of findings left out.
+func TestOmissionsFoldInAFixedOrderAndKeepWhatTheyCannotName(t *testing.T) {
+	rows := []concernRow{
+		{Omitted: []Omission{{"future-reason", 1}, {OmissionAccepted, 2}}},
+		{Omitted: []Omission{{OmissionSuppressed, 4}, {OmissionAccepted, 0}, {"future-reason", 2}}},
+	}
+	want := []Omission{{OmissionSuppressed, 4}, {OmissionAccepted, 2}, {"future-reason", 3}}
+	if got := foldOmitted(rows); !reflect.DeepEqual(got, want) {
+		t.Errorf("foldOmitted = %+v, want %+v", got, want)
+	}
+	if got := foldOmitted(nil); got != nil {
+		t.Errorf("no rows folded to %+v", got)
+	}
+}

@@ -59,18 +59,27 @@ On Azure DevOps the build summary ends with the same line and an
 
 ## What a concern file says
 
-Each file is versioned `concerns/1.0`, apart from the evidence envelope's own
-schema, and holds:
+Each file is versioned `concerns/1.1`, apart from the evidence envelope's own
+schema. A minor version only adds optional fields, so a reader of `1.0` reads a
+`1.1` file unchanged. A file holds:
 
 - `repo` and, when the pipeline stated it, `run` (`url`, `id`, `attempt`,
   `headSha`): the commit and the run this file belongs to.
 - `concern`, `passed`, `outcome`, `examined`, `findingsCount`, `errorsCount`,
   `warningsCount`: the concern's verdict, folded from its tool rows.
+- `omitted`: what the concern's tools found and left out of `findingsCount`,
+  summed by reason: `suppressed` by the scanned repository (an inline comment,
+  or the tool's own ignore or configuration file), or `accepted` by the
+  pipeline's caller (an accepted vulnerability, a licence allowed by name).
+  Absent when nothing was left out.
 - `tools`: one row per tool that answered the concern, each with the `part`
-  file under `parts/` its full envelope is in.
+  file under `parts/` its full envelope is in, and, when its producer
+  attributed them, that tool's own `errors`, `warnings` and `omitted`.
 - `findings`: this concern's findings, most severe first, in the order
   `combined-evidence.json` uses. Each names its tool, rule, location and
-  message.
+  message. A dependency finding also names its `package`, `installedVersion`
+  and, when the scanner named one, `fixedVersion`; a licence finding names its
+  `package` and `license`.
 - `listing`: how many findings are `listed`, how many were `available` before
   this file's cap of 1,000, how many the cap `omitted`, and the `rule` the kept
   rows were chosen by when it removed any.
@@ -93,10 +102,13 @@ the rest under `notAnswered`.
   `listing.available` can be lower when a tool reports a count without
   detail this pipeline can read row by row; `listing.omitted` is what the cap
   removed.
-- Findings removed by an accepted suppression, a configured acceptance or a
-  tool's own ignore mechanism are not listed. Each producer says so in the
-  concern's warnings, which `warningsCount` counts and the full envelope under
-  `parts/` carries.
+- Findings removed by a suppression or an acceptance are not listed and not
+  counted. `omitted` says how many, by reason, and the row's `warnings` say
+  which and where. A zero `findingsCount` with `omitted` beside it is not a
+  clean result.
+- A row's `warnings` and `errors` are the texts its counts count. They are
+  absent when a producer did not attribute them, which is not the same claim
+  as none; the counts still say how many.
 
 Unclassified rows and findings, whose producer declared no concern, are in
 `unclassified.json`.

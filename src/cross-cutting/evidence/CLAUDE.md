@@ -82,7 +82,7 @@ dagger -m ./src/cross-cutting/evidence call wrap \
   rows and findings whose producer declared no concern, and
   `concerns/index.json` listing the answered concerns in `concernOrder` with
   the rest under `notAnswered`. `intent` is the eleventh concern, last after
-  `coverage`. Each file (schema `concerns/1.0`) names the checkout and the run,
+  `coverage`. Each file (schema `concerns/1.1`) names the checkout and the run,
   the concern's verdict and tool rows with their `part` pointers, and that
   concern's own `findings` with a `listing` of how many were listed,
   available and cut by its own cap of 1,000. The per-concern lists are a
@@ -90,10 +90,15 @@ dagger -m ./src/cross-cutting/evidence call wrap \
   (`concernrecords.go`, `TestConcernFindingsPartitionTheMergedList`), so a run
   whose lint rows fill the combined list still lists every SAST finding in
   `concerns/sast.json`. `sbom.json` points at `sbom.cdx.json` when it was
-  written. See
+  written. Each tool row carries its own `errors`, `warnings` and `omitted`
+  when its producer attributed them, and the concern sums `omitted` by reason
+  (`foldOmitted`), so a zero `findingsCount` beside suppressed or accepted
+  findings does not read as clean. See
   [specs/index-the-evidence-by-concern.md](../../../specs/index-the-evidence-by-concern.md)
   and
-  [specs/concern-files-carry-their-findings.md](../../../specs/concern-files-carry-their-findings.md).
+  [specs/concern-files-carry-their-findings.md](../../../specs/concern-files-carry-their-findings.md)
+  and
+  [specs/say-what-each-tool-left-out.md](../../../specs/say-what-each-tool-left-out.md).
 - `findings.sarif` — SARIF 2.1.0 with all runs concatenated. `uniqueRunIdentities`
   then guarantees no two runs share GitHub Code Scanning's (tool driver name,
   `automationDetails.id`) identity — a collision fails the *entire* upload since
