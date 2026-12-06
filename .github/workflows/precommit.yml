@@ -4,7 +4,7 @@
 # Invoked by consumer repos via:
 #   jobs:
 #     precommit:
-#       uses: context-and-oss/cicd/.github/workflows/precommit.yml@v6.4.0
+#       uses: context-and-oss/cicd/.github/workflows/precommit.yml@v6.5.0
 #       secrets:
 #         TEAMS_WEBHOOK: ${{ secrets.TEAMS_WEBHOOK }}
 #         NPM_FEED_TOKEN: ${{ secrets.NPM_FEED_TOKEN }}
@@ -640,7 +640,7 @@ jobs:
           # only on such a run, and only when it differs from what was scanned.
           if [ -n "${PR_HEAD_SHA:-}" ] && [ "$PR_HEAD_SHA" != "$GITHUB_SHA" ]; then extra+=(--head-sha "$PR_HEAD_SHA"); fi
 
-          run_with_disk_guard dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/precommit@v6.4.0 call run \
+          run_with_disk_guard dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/precommit@v6.5.0 call run \
             --src . \
             --fail-on "$FAIL_ON" \
             --commit-sha "${GITHUB_SHA}" \
