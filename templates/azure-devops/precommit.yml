@@ -421,7 +421,7 @@ steps:
         ''|'$('*|"$BUILD_SOURCEVERSION") ;;
         *) extra+=(--head-sha "$PR_HEAD_SHA") ;;
       esac
-      dagger -m github.com/context-and-oss/cicd/src/composites/precommit@v6.1.0 call run \
+      dagger -m github.com/context-and-oss/cicd/src/composites/precommit@v6.2.0 call run \
         --src . \
         --fail-on HIGH \
         --commit-sha "$(Build.SourceVersion)" \
@@ -528,7 +528,7 @@ steps:
       esac
       # ADO_ORG is consumer-supplied, so it arrives via env: and is quoted here
       # rather than spliced in as an ADO macro.
-      dagger -m github.com/context-and-oss/cicd/src/notify@v6.1.0 call ado \
+      dagger -m github.com/context-and-oss/cicd/src/notify@v6.2.0 call ado \
         --summary ./audit-evidence/combined-evidence.json \
         --pipeline-name precommit \
         --org "$ADO_ORG" \
