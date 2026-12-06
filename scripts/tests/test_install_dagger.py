@@ -100,7 +100,7 @@ class InlineCopiesTests(unittest.TestCase):
                 self.assertNotIn("dagger/install.sh", workflow.read_text(encoding="utf-8"))
 
     def test_internal_workflows_use_the_local_action(self):
-        for name in ["ci.yml", "cd.yml", "release.yml", "dogfood-precommit.yml"]:
+        for name in ["ci.yml", "cd.yml", "release.yml", "dogfood-precommit.yml", "dogfood-commit.yml"]:
             steps = list(install_steps(WORKFLOWS / name))
             self.assertTrue(steps, f"{name} has no Install Dagger step")
             for step in steps:

@@ -110,6 +110,17 @@ applies deterministic prose rules to it:
 `active_surfaces` declaration — it records intent at authoring time and is never rewritten to match
 today's surface.
 
+## Nightly Commit audit
+
+[Dogfood (commit)](.github/workflows/dogfood-commit.yml) runs at 02:17 UTC on the
+default branch, or on demand via **Run workflow** in Actions. It runs the in-tree
+Commit composite with `--artifact none` and no PR diff. It shares the Precommit
+dogfood run's Go scope, MEDIUM threshold and
+[vulnerability acceptances](.github/dogfood-vuln-acceptances.txt),
+but it does not enforce change intent or attest a deployable artifact.
+The run publishes the evidence even when its gate fails; it is not a PR or
+release gate.
+
 ## Releases
 
 The canonical repository has independent clean history and a `v5.1.3`
