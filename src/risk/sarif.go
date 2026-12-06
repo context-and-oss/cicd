@@ -61,6 +61,29 @@ type riskSARIFProperties struct {
 	// this property back to keep its canonical severity detail aligned with the
 	// envelope's FindingsBySeverity counts; generic SARIF consumers ignore it.
 	CICDSeverity string `json:"cicdSeverity"`
+	// FindingMetadata carries, on a result, the category the policy stated
+	// for itself, in the property the aggregator reads for every scanner.
+	// Absent on rules, and on a result whose policy stated none.
+	FindingMetadata *riskFindingMetadata `json:"cicdFindingMetadata,omitempty"`
+}
+
+// riskFindingMetadata is a policy's own classification of its finding. The
+// policy is the rule that matched, so its statement is scanner metadata.
+type riskFindingMetadata struct {
+	Concern              Concern `json:"concern"`
+	Category             string  `json:"category"`
+	ClassificationSource string  `json:"classificationSource"`
+}
+
+// policyCategory is the category a policy stated, when it is one the
+// evidence schema names. Anything else is no statement: a category the
+// aggregator would refuse must not travel as if it had been accepted.
+func policyCategory(classification string) string {
+	switch c := strings.ToLower(strings.TrimSpace(classification)); c {
+	case "security", "correctness", "maintainability", "style":
+		return c
+	}
+	return ""
 }
 
 type riskSARIFInvocation struct {
@@ -115,11 +138,17 @@ func buildRiskSARIF(violations []reportViol, ran bool, runErrors []string) (json
 		level := riskSeverityToSARIFLevel(severity)
 		properties := riskSARIFProperties{CICDSeverity: severity}
 
+		resultProperties := properties
+		if category := policyCategory(violation.Classification); category != "" {
+			resultProperties.FindingMetadata = &riskFindingMetadata{
+				Concern: ConcernIaC, Category: category, ClassificationSource: "scanner-metadata",
+			}
+		}
 		result := riskSARIFResult{
 			RuleID:     ruleID,
 			Level:      level,
 			Message:    riskSARIFMessage{Text: riskViolationMessage(violation.Msg)},
-			Properties: properties,
+			Properties: resultProperties,
 		}
 		if file := strings.TrimSpace(violation.File); file != "" {
 			result.Locations = []riskSARIFLocation{{

@@ -359,6 +359,7 @@ func (s concernSummary) rollup() ConcernRollup {
 		FindingsCount: s.FindingsCount,
 		ErrorsCount:   s.ErrorsCount,
 		WarningsCount: s.WarningsCount,
+		Omitted:       s.Omitted,
 		Tools:         len(s.Tools),
 	}
 }

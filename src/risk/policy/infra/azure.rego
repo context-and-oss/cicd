@@ -24,6 +24,7 @@ violation contains finding if {
 		"title": "Storage account allows public blob access",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.allowBlobPublicAccess: false",
 	}
@@ -40,6 +41,7 @@ violation contains finding if {
 		"title": "Storage account allows HTTP traffic",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.supportsHttpsTrafficOnly: true",
 	}
@@ -56,6 +58,7 @@ violation contains finding if {
 		"title": "Storage account minimum TLS below 1.2",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.minimumTlsVersion: 'TLS1_2'",
 	}
@@ -74,6 +77,7 @@ violation contains finding if {
 		"title": "SQL server exposed to public network",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.publicNetworkAccess: 'Disabled' and use private endpoints",
 	}
@@ -92,6 +96,7 @@ violation contains finding if {
 		"title": "Key Vault open to public network",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.networkAcls.defaultAction: 'Deny' and add required IP/vnet rules",
 	}
@@ -108,6 +113,7 @@ violation contains finding if {
 		"title": "Key Vault soft delete disabled",
 		"severity": "high",
 		"category": "ops",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.enableSoftDelete: true and properties.enablePurgeProtection: true",
 	}
@@ -126,6 +132,7 @@ violation contains finding if {
 		"title": "Container Registry admin user enabled",
 		"severity": "medium",
 		"category": "ops",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.adminUserEnabled: false; use managed identity or service principal",
 	}
@@ -142,6 +149,7 @@ violation contains finding if {
 		"title": "Container Registry exposed to public network",
 		"severity": "medium",
 		"category": "ops",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.publicNetworkAccess: 'Disabled' and use private endpoints",
 	}
@@ -160,6 +168,7 @@ violation contains finding if {
 		"title": "App Service allows HTTP traffic",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.httpsOnly: true",
 	}
@@ -176,6 +185,7 @@ violation contains finding if {
 		"title": "App Service minimum TLS below 1.2",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.siteConfig.minTlsVersion: '1.2'",
 	}

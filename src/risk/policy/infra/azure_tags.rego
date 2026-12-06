@@ -25,6 +25,7 @@ violation contains finding if {
 		"title": sprintf("Resource missing '%s' tag", [tag]),
 		"severity": "low",
 		"category": "ops",
+		"classification": "maintainability",
 		"resource": res.name,
 		"remediation": sprintf("Add a '%s' tag that identifies the %s for this resource", [tag, tag]),
 	}

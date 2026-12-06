@@ -206,6 +206,9 @@ func parseZAPReport(raw json.RawMessage) (zapParsed, error) {
 						Rule:     zapRuleID(alert),
 						Message:  zapAlertName(alert),
 						Concern:  ConcernDAST,
+						// Every alert is a runtime security check's result.
+						Category:             categorySecurity,
+						ClassificationSource: sourceProducer,
 					})
 				}
 				continue
@@ -217,12 +220,14 @@ func parseZAPReport(raw json.RawMessage) (zapParsed, error) {
 				}
 				out.BySeverity[sev]++
 				out.Findings = append(out.Findings, Finding{
-					Severity:     sev,
-					Tool:         "zap",
-					Rule:         zapRuleID(alert),
-					Message:      zapFindingMessage(alert, inst),
-					ArtifactPath: inst.URI,
-					Concern:      ConcernDAST,
+					Severity:             sev,
+					Tool:                 "zap",
+					Rule:                 zapRuleID(alert),
+					Message:              zapFindingMessage(alert, inst),
+					ArtifactPath:         inst.URI,
+					Concern:              ConcernDAST,
+					Category:             categorySecurity,
+					ClassificationSource: sourceProducer,
 				})
 			}
 		}

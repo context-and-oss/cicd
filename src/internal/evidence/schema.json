@@ -215,8 +215,8 @@
         },
         "classificationSource": {
           "type": "string",
-          "description": "Origin of descriptive classification, not an independent verification.",
-          "enum": ["scanner-metadata"]
+          "description": "Who decided category, not an independent verification. scanner-metadata: the matching rule's own metadata. producer: cicd, from what the leg is, for a tool whose every finding is of one kind.",
+          "enum": ["scanner-metadata", "producer"]
         },
         "package": {
           "type": "string",
@@ -381,6 +381,11 @@
         "warningsCount": {
           "type": "integer"
         },
+        "omitted": {
+          "description": "What the concern's tools found and left out of findingsCount, summed by reason.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/omission"}
+        },
         "tools": {
           "type": "integer"
         }
@@ -424,7 +429,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "1.10.0"
+          "const": "1.11.0"
         },
         "moduleName": {
           "type": "string"

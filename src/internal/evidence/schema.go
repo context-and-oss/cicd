@@ -19,7 +19,7 @@ import (
 // 1.1.0 is the first version this repository can prove describes what it
 // ships. 1.0.0 named several different shapes over its life and no consumer
 // should treat it as identifying any one of them.
-const SchemaVersion = "1.10.0"
+const SchemaVersion = "1.11.0"
 
 type Severity string
 
@@ -228,6 +228,18 @@ type Finding struct {
 	Line         int      `json:"line,omitempty"`
 	// Optional descriptive metadata, not a verification or a gate input.
 	// Absent category/confidence means unknown, never clean or high confidence.
+	//
+	// ClassificationSource says who decided Category:
+	//
+	//   - "scanner-metadata": the rule that matched says so in its own
+	//     metadata — an Opengrep rule's category, an analyzer rule's
+	//     category, a zizmor audit's tags, a cicd policy's classification.
+	//   - "producer": cicd says so from what the leg is, for a tool whose
+	//     every finding is of one kind — a committed secret, a known
+	//     vulnerability in a dependency, a runtime alert, an untrusted-input
+	//     flow from cicd's own taint rules.
+	//
+	// A reader filtering on Category can decide how far to trust each.
 	Concern              Concern  `json:"concern,omitempty"`
 	Category             string   `json:"category,omitempty"`
 	Subcategories        []string `json:"subcategories,omitempty"`
@@ -454,7 +466,12 @@ type ConcernRollup struct {
 	FindingsCount int       `json:"findingsCount"`
 	ErrorsCount   int       `json:"errorsCount"`
 	WarningsCount int       `json:"warningsCount"`
-	Tools         int       `json:"tools"`
+	// Omitted is what the concern's tools found and left out of
+	// FindingsCount, summed by reason. Without it a concern reads CLEAN with
+	// zero findings while dozens were accepted or suppressed, and the only
+	// sign is a sentence in a shared warnings list.
+	Omitted []Omission `json:"omitted,omitempty"`
+	Tools   int        `json:"tools"`
 }
 
 // ConcernReport is the run seen by question rather than by module.

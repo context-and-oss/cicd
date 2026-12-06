@@ -59,9 +59,9 @@ On Azure DevOps the build summary ends with the same line and an
 
 ## What a concern file says
 
-Each file is versioned `concerns/1.1`, apart from the evidence envelope's own
+Each file is versioned `concerns/1.2`, apart from the evidence envelope's own
 schema. A minor version only adds optional fields, so a reader of `1.0` reads a
-`1.1` file unchanged. A file holds:
+`1.2` file unchanged. A file holds:
 
 - `repo` and, when the pipeline stated it, `run` (`url`, `id`, `attempt`,
   `headSha`): the commit and the run this file belongs to.
@@ -79,14 +79,15 @@ schema. A minor version only adds optional fields, so a reader of `1.0` reads a
   `combined-evidence.json` uses. Each names its tool, rule, location and
   message. A dependency finding also names its `package`, `installedVersion`
   and, when the scanner named one, `fixedVersion`; a licence finding names its
-  `package` and `license`.
+  `package` and `license`. `category` says whether the finding is a security
+  finding; see [Only the security findings](#only-the-security-findings).
 - `listing`: how many findings are `listed`, how many were `available` before
   this file's cap of 1,000, how many the cap `omitted`, and the `rule` the kept
   rows were chosen by when it removed any.
 - `report`, on `sbom.json` only: the bundle file holding the inventory.
 
 `index.json` names the run the same way and lists every answered concern, with
-the rest under `notAnswered`.
+its verdict and `omitted`, and the rest under `notAnswered`.
 
 ## Reading a zero
 
@@ -112,3 +113,36 @@ the rest under `notAnswered`.
 
 Unclassified rows and findings, whose producer declared no concern, are in
 `unclassified.json`.
+
+## Only the security findings
+
+A concern says which kind of tool produced a finding, not what the finding is:
+`sast` holds a workflow-hygiene note beside an injection flow, and `iac` a
+missing resource tag beside a container running as root. Each finding's
+`category` says what it is (`security`, `correctness`, `maintainability`,
+`style`), and `classificationSource` says who decided:
+
+- `scanner-metadata`: the rule that matched, in its own metadata. Opengrep
+  rules, the Roslyn analyzers' rule category, zizmor's audit tags, and cicd's
+  infrastructure policies, each of which states a classification.
+- `producer`: cicd, from what the tool is, for a tool whose every finding is
+  of one kind. Secrets, known vulnerabilities, DAST alerts, and the taint
+  scan's untrusted-input flows.
+
+A finding with no `category` is unclassified: nothing that matched it said.
+Licence and lint findings are not classified. zizmor tags every audit
+`security`, including hygiene audits such as `self-repository`, and its word
+is taken; a reader who wants to set those aside filters on severity.
+
+```sh
+cd findings/concerns
+jq -c '.findings[] | select(.category == "security")
+       | {concern, severity, tool, rule, artifactPath, line, package, fixedVersion}' \
+   sast.json sca.json secrets.json iac.json dast.json 2>/dev/null
+
+# And whether a zero is the whole answer:
+jq -c '.concerns[] | select(.concern | IN("sast","sca","secrets","iac","dast"))
+       | {concern, outcome, findingsCount, omitted}' index.json
+jq '.notAnswered' index.json
+```
+

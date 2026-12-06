@@ -199,6 +199,17 @@ policy id as `ruleId` and the repository-relative file as its physical location.
 evidence bundle merges that run into `findings.sarif`, so the same findings reach GitHub Code
 Scanning instead of existing only in the risk-specific JSON payload.
 
+Each of cicd's infrastructure policies states, beside its domain `category`
+(`data`, `identity`, `ops`), a `classification`: `security` or
+`maintainability`. The domain does not answer that question, since `ops` holds a
+container running as root beside a missing resource tag. The classification
+reaches the SARIF result as the finding's `category`, from `scanner-metadata`,
+so a reader can select the security findings. A policy that states none leaves
+its findings unclassified. `TestEveryInfraPolicyStatesItsClassification` fails
+for a new policy that forgets. Two are `maintainability`: PIPE-101 (pipeline
+without a trigger configuration) and the required-tag policy. Every other
+policy is `security`.
+
 The key must match the exact policy id, repo-relative input file path, and resource/action string emitted by the OPA finding. Broad suppressions such as `policy:PIPE-003` are ignored. Only `accepted_risk` suppresses a deterministic finding, and `justification`, `reviewed_by`, and `reviewed_at` are required. Dates use `YYYY-MM-DD` or RFC3339. `expires_at` is optional; expired or invalid expiry dates do not suppress. Accepted deterministic findings are still recorded in the validation evidence under `genericReport.overriddenViolations`.
 
 ## Docs

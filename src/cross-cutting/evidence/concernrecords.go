@@ -39,7 +39,10 @@ const (
 	// 1.1 added each row's own errors, warnings and omissions, and the
 	// concern's omissions summed by reason. Every addition is optional, so a
 	// reader of 1.0 reads a 1.1 file unchanged.
-	concernsSchemaVersion = "concerns/1.1"
+	//
+	// 1.2 added each index entry's omissions, so a reader of the index alone
+	// sees that a CLEAN concern set findings aside.
+	concernsSchemaVersion = "concerns/1.2"
 
 	// maxConcernFindings bounds the findings one concern file lists.
 	//
