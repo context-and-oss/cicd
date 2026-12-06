@@ -68,7 +68,9 @@ records `sbomGenerated: false`, `dependencyAssessment: not-assessed`, and scoped
 Source licence evidence remains separate from the skipped dependency licence row.
 SARIF identities distinguish apps at the same commit.
 
-`evidence-artifact` names the uploaded bundle. `passed` is true only when the
+`evidence-artifact` names the uploaded bundle, and `concerns-artifact` names
+`commit-concerns-<app-id>`, the app's [findings by concern](./findings-by-concern.md).
+`passed` is true only when the
 pipeline executed, evidence uploaded and all configured gates passed. Module
 failures are retained as failed evidence while independent checks continue.
 Invalid configuration or an unavailable engine can prevent any bundle; the

@@ -358,6 +358,7 @@
       "docs/index.md",
       "docs/reference/commit-monorepo.md",
       "docs/reference/dast.md",
+      "docs/reference/findings-by-concern.md",
       "docs/reference/index.md",
       "docs/reference/runtime-images.md",
       "docs/reference/step-mapping.md",

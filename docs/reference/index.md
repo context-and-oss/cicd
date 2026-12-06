@@ -9,6 +9,12 @@ Information-oriented technical facts. For task-oriented recipes see
   "I run X today, what is it in cicd?" lookup, with a replace / feed-in / keep
   verdict per step.
 
+## Evidence
+
+- [Findings by concern](./findings-by-concern.md) — the `concerns/` files and
+  the artifact that carries them, what each field says, how to read a zero, and
+  the commands from a pull request to one concern's findings.
+
 ## Supply chain
 
 - [Runtime tool images](./runtime-images.md) — which container images cicd runs,
@@ -109,6 +115,7 @@ either of its exit paths, so a tripped or crashed gate still reports
 | Output | Value | Notes |
 |--------|-------|-------|
 | `evidence-artifact` | `commit-evidence-<sha>` / `precommit-evidence-<sha>` | name of the uploaded evidence artifact (`combined-evidence.json`, `findings.sarif`, `sbom.cdx.json`, `comment.md`). 90-day retention — publish elsewhere for anything longer-lived |
+| `concerns-artifact` | `commit-concerns` / `precommit-concerns` | name of the uploaded [findings-by-concern](./findings-by-concern.md) artifact: `concerns/index.json` and one JSON file per concern with its findings and the run. Empty when nothing was uploaded |
 | `passed` | `true` \| `false` | combined verdict; `false` also covers a gate that could not run |
 | `findings-count` | integer | total findings across all gates |
 | `findings-by-severity` | compact JSON object | e.g. `{"HIGH":2,"LOW":5}` |

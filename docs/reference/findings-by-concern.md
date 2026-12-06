@@ -1,0 +1,102 @@
+# Findings by concern
+
+Every pipeline run writes `concerns/` into its evidence: an index and one small
+JSON file per concern, each carrying that concern's verdict, its findings, the
+commit that was scanned and the run that scanned it. The reusable workflows and
+the Azure DevOps templates also upload `concerns/` as an artifact of its own, so
+a reader, or an agent, can get one run's SAST or SCA findings without
+downloading the full evidence archive.
+
+## The artifact
+
+| Pipeline | Artifact name | Workflow output |
+|----------|---------------|-----------------|
+| GitHub precommit | `precommit-concerns` | `concerns-artifact` |
+| GitHub commit | `commit-concerns` | `concerns-artifact` |
+| GitHub application commit | `commit-concerns-<app-id>` | `concerns-artifact` |
+| GitHub DAST | `dast-concerns-<mode>` | `concerns-artifact` |
+| Azure DevOps precommit, commit, DAST | `precommit-concerns-<job attempt>`, `commit-concerns-<job attempt>`, `dast-concerns-<job attempt>` | — |
+
+On GitHub the name carries no commit. A pull request run scans a merge commit
+the CI system creates, which cannot be derived from the pull request, so the
+artifact is found by its run instead. A re-run attempt replaces the artifact of
+the attempt before it, and every file names its attempt. On Azure DevOps a
+retried job cannot reuse a name the run already holds, so the job attempt is in
+the name.
+
+The artifact holds `concerns/index.json` and the concern files beside it, at the
+paths the index names. It is uploaded only when the run produced them; the
+`concerns-artifact` output is empty otherwise, and the report names the artifact
+only when it exists. Retention is 90 days, like the full evidence archive.
+
+## From a pull request to one concern's findings
+
+The pull request comment ends with a link to the run and a line naming the
+artifact. With the GitHub CLI:
+
+```sh
+repo=example-org/example-repo
+pr=123
+
+# The run that wrote the current precommit comment on the pull request.
+run=$(gh pr view "$pr" -R "$repo" --json comments \
+  --jq '[.comments[].body | select(startswith("<!-- cicd-pipeline:precommit -->"))] | last' \
+  | grep -o 'actions/runs/[0-9]*' | head -n 1 | cut -d/ -f3)
+
+gh run download "$run" -R "$repo" -n precommit-concerns -D findings
+
+jq '.concerns[] | {file, outcome, findingsCount}, {notAnswered}' findings/concerns/index.json
+jq '.findings[] | {severity, rule, artifactPath, line, message}' findings/concerns/sast.json
+```
+
+From a commit instead, `gh run list -R "$repo" --commit <sha> --json databaseId,workflowName`
+lists the runs for it. On a pull request run that is the head commit; the
+evidence names it as `run.headSha`, beside `repo.commitSha`, the merge commit
+that was scanned.
+
+On Azure DevOps the build summary ends with the same line and an
+`az pipelines runs artifact download` command for the build.
+
+## What a concern file says
+
+Each file is versioned `concerns/1.0`, apart from the evidence envelope's own
+schema, and holds:
+
+- `repo` and, when the pipeline stated it, `run` (`url`, `id`, `attempt`,
+  `headSha`): the commit and the run this file belongs to.
+- `concern`, `passed`, `outcome`, `examined`, `findingsCount`, `errorsCount`,
+  `warningsCount`: the concern's verdict, folded from its tool rows.
+- `tools`: one row per tool that answered the concern, each with the `part`
+  file under `parts/` its full envelope is in.
+- `findings`: this concern's findings, most severe first, in the order
+  `combined-evidence.json` uses. Each names its tool, rule, location and
+  message.
+- `listing`: how many findings are `listed`, how many were `available` before
+  this file's cap of 1,000, how many the cap `omitted`, and the `rule` the kept
+  rows were chosen by when it removed any.
+- `report`, on `sbom.json` only: the bundle file holding the inventory.
+
+`index.json` names the run the same way and lists every answered concern, with
+the rest under `notAnswered`.
+
+## Reading a zero
+
+- `outcome: CLEAN` with `examined` beside it: the tools ran over what
+  `examined` counts and listed nothing.
+- `outcome: SKIPPED`: the check did not run, by choice or because nothing was
+  in scope. It is not a clean result.
+- `outcome: ERROR`, or `passed: false` with `errorsCount` above zero: the check
+  did not produce a usable result. Its findings are not a measurement.
+- A concern under `notAnswered` in the index has no file: nothing in this run
+  answered it. That is not a clean result either.
+- `findingsCount` is what the tools counted and stays authoritative.
+  `listing.available` can be lower when a tool reports a count without
+  detail this pipeline can read row by row; `listing.omitted` is what the cap
+  removed.
+- Findings removed by an accepted suppression, a configured acceptance or a
+  tool's own ignore mechanism are not listed. Each producer says so in the
+  concern's warnings, which `warningsCount` counts and the full envelope under
+  `parts/` carries.
+
+Unclassified rows and findings, whose producer declared no concern, are in
+`unclassified.json`.

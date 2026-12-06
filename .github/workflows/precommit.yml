@@ -172,6 +172,9 @@ on:
       gates:
         description: 'Compact JSON array of per-gate status — one entry per source envelope: {moduleName, stage, tool, passed, findingsCount, errorsCount, warningsCount}.'
         value: ${{ jobs.precommit.outputs.gates }}
+      concerns-artifact:
+        description: 'Name of the uploaded findings-by-concern artifact: concerns/index.json and one JSON file per concern, each with that concern''s findings, the commit and the run. Empty when nothing was uploaded. Download it by run id with this name; a re-run attempt replaces it. 90-day retention.'
+        value: ${{ jobs.precommit.outputs.concerns-artifact }}
 
 env:
   DAGGER_VERSION: "0.20.8"
@@ -195,6 +198,7 @@ jobs:
       findings-by-severity: ${{ steps.gate.outputs.findings-by-severity }}
       coverage-ratchet: ${{ steps.gate.outputs.coverage-ratchet }}
       gates: ${{ steps.gate.outputs.gates }}
+      concerns-artifact: ${{ steps.upload-concerns.outputs.artifact-id != '' && 'precommit-concerns' || '' }}
 
     steps:
       # Credentials stay persisted: the change-diff step below runs
@@ -726,6 +730,57 @@ jobs:
         with:
           sarif_file: ./audit-evidence/findings.sarif
           category: cicd-precommit
+
+      # The run's findings by concern, as an artifact of their own:
+      # concerns/index.json and one small JSON file per concern, each carrying
+      # that concern's findings, the commit and the run. A reader, or an agent,
+      # can fetch one run's findings without the full evidence archive.
+      #
+      # Staged under a concerns/ directory so the downloaded paths match the
+      # `file` entries in index.json; uploading the directory itself would put
+      # its files at the artifact root. The name carries no commit, because on
+      # a pull_request run the commit is a merge commit nobody can derive from
+      # the pull request; the run is linked from the report. `overwrite` lets a
+      # re-run attempt replace the attempt before it, and every file names its
+      # attempt. Uploaded before the report is published, so the report can
+      # name it only when it exists.
+      - name: Stage findings by concern
+        if: always()
+        env:
+          EVIDENCE_DIR: ./audit-evidence
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/cicd-concerns"
+          mkdir -p "$RUNNER_TEMP/cicd-concerns"
+          if [ -f "$EVIDENCE_DIR/concerns/index.json" ]; then
+            cp -R "$EVIDENCE_DIR/concerns" "$RUNNER_TEMP/cicd-concerns/"
+          fi
+
+      - name: Upload findings by concern
+        id: upload-concerns
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: precommit-concerns
+          path: ${{ runner.temp }}/cicd-concerns/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 90
+
+      # Name that artifact in the report, so a reader who has the pull request
+      # comment or the job summary has the way to the files. Only when the
+      # upload produced one: a pointer to an artifact that does not exist reads
+      # exactly like one that does.
+      - name: Name the findings artifact in the report
+        if: always() && steps.upload-concerns.outputs.artifact-id != ''
+        env:
+          CONCERNS_ARTIFACT: precommit-concerns
+          REPORT: ./audit-evidence/comment.md
+        run: |
+          set -euo pipefail
+          [ -f "$REPORT" ] || exit 0
+          printf '\n**Findings by concern:** artifact `%s` in this run: `concerns/index.json` and one JSON file per concern. `gh run download %s -R %s -n %s`\n' \
+            "$CONCERNS_ARTIFACT" "$GITHUB_RUN_ID" "$GITHUB_REPOSITORY" "$CONCERNS_ARTIFACT" >> "$REPORT"
 
       - name: Publish job summary
         if: always()
