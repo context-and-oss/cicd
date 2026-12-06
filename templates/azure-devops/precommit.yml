@@ -35,6 +35,8 @@
 #   - PR comment with severity counts (on PR builds)
 #   - Pipeline artifact: audit-evidence (combined-evidence.json, findings.sarif,
 #     sbom.cdx.json, comment.md)
+#   - Pipeline artifact: precommit-concerns-<job attempt> (concerns/index.json and one
+#     JSON file per concern, each with that concern's findings and the run)
 #
 # ─── This pipeline reads the verdict ─────────────────────────────
 # On reused agents, clear prior audit outputs before execution and ensure every
@@ -477,6 +479,40 @@ steps:
       fi
       echo "precommit gate: passed"
     displayName: Gate on the evidence verdict
+
+  # The run's findings by concern, as a pipeline artifact of its own:
+  # concerns/index.json and one small JSON file per concern, each carrying that
+  # concern's findings, the commit and the run, so a reader can fetch one run's
+  # findings without the full evidence archive. Staged under a concerns/
+  # directory so the downloaded paths match the `file` entries in index.json.
+  # The job attempt is in the name because a retried job cannot publish a
+  # second artifact under a name the run already holds. Published before the
+  # summary, which names it only when there was something to publish.
+  - bash: |
+      rm -rf "$AGENT_TEMPDIRECTORY/cicd-concerns"
+      if [ -f ./audit-evidence/concerns/index.json ]; then
+        mkdir -p "$AGENT_TEMPDIRECTORY/cicd-concerns"
+        cp -R ./audit-evidence/concerns "$AGENT_TEMPDIRECTORY/cicd-concerns/"
+        echo "##vso[task.setvariable variable=HaveConcerns]true"
+      else
+        echo "##vso[task.setvariable variable=HaveConcerns]false"
+      fi
+    displayName: Stage findings by concern
+    condition: always()
+
+  - publish: $(Agent.TempDirectory)/cicd-concerns
+    artifact: precommit-concerns-$(System.JobAttempt)
+    displayName: Upload findings by concern
+    condition: and(always(), eq(variables['HaveConcerns'], 'true'))
+
+  # Name that artifact in the build summary, so a reader of the summary has the
+  # way to the files.
+  - bash: |
+      name="precommit-concerns-$SYSTEM_JOBATTEMPT"
+      printf '\n**Findings by concern:** pipeline artifact `%s` in this run: `concerns/index.json` and one JSON file per concern. `az pipelines runs artifact download --run-id %s --artifact-name %s --path .`\n' \
+        "$name" "$BUILD_BUILDID" "$name" >> ./audit-evidence/comment.md
+    displayName: Name the findings artifact in the summary
+    condition: and(always(), eq(variables['HaveConcerns'], 'true'))
 
   - bash: |
       echo "##vso[task.uploadsummary]$(System.DefaultWorkingDirectory)/audit-evidence/comment.md"

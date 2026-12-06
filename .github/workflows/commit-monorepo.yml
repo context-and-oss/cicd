@@ -116,6 +116,9 @@ on:
       evidence-artifact:
         description: 'Uploaded evidence bundle name; empty when no bundle could be uploaded.'
         value: ${{ jobs.commit.outputs.evidence-artifact }}
+      concerns-artifact:
+        description: 'Name of the uploaded findings-by-concern artifact: concerns/index.json and one JSON file per concern, each with that concern''s findings, the commit and the run. The app id is in the name. Empty when nothing was uploaded. Download it by run id with this name; a re-run attempt replaces it. 90-day retention.'
+        value: ${{ jobs.commit.outputs.concerns-artifact }}
       passed:
         description: 'True when execution and enabled gates passed. SBOM and dependency assessments are intentionally skipped.'
         value: ${{ jobs.commit.outputs.passed }}
@@ -138,6 +141,7 @@ jobs:
       build-artifact: ${{ steps.build-artifact.outputs.artifact-id != '' && format('commit-build-{0}-{1}-{2}-{3}', inputs.app-id, github.sha, github.run_id, github.run_attempt) || '' }}
       build-artifact-id: ${{ steps.build-artifact.outputs.artifact-id }}
       evidence-artifact: ${{ steps.identity.outputs.evidence-artifact }}
+      concerns-artifact: ${{ steps.upload-concerns.outputs.artifact-id != '' && format('commit-concerns-{0}', inputs.app-id) || '' }}
       passed: ${{ steps.execute.outcome == 'success' && steps.gate.outputs.passed == 'true' && (inputs.artifact == 'none' || steps.build-artifact.outcome == 'success') && 'true' || 'false' }}
     steps:
       - name: Validate identity
@@ -306,6 +310,42 @@ jobs:
             ${{ steps.execute.outputs.evidence-path }}/
             !${{ steps.execute.outputs.evidence-path }}/artifacts/**
           if-no-files-found: error
+          retention-days: 90
+
+      # The run's findings by concern, as an artifact of their own:
+      # concerns/index.json and one small JSON file per concern, each carrying
+      # that concern's findings, the commit and the run. A reader, or an agent,
+      # can fetch one run's findings without the full evidence archive.
+      #
+      # Staged under a concerns/ directory so the downloaded paths match the
+      # `file` entries in index.json; uploading the directory itself would put
+      # its files at the artifact root. The name carries no commit, because on
+      # a pull_request run the commit is a merge commit nobody can derive from
+      # the pull request; the run is linked from the report. `overwrite` lets a
+      # re-run attempt replace the attempt before it, and every file names its
+      # attempt. Uploaded before the report is published, so the report can
+      # name it only when it exists.
+      - name: Stage findings by concern
+        if: always()
+        env:
+          EVIDENCE_DIR: ${{ steps.execute.outputs.evidence-path }}
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/cicd-concerns"
+          mkdir -p "$RUNNER_TEMP/cicd-concerns"
+          if [ -f "$EVIDENCE_DIR/concerns/index.json" ]; then
+            cp -R "$EVIDENCE_DIR/concerns" "$RUNNER_TEMP/cicd-concerns/"
+          fi
+
+      - name: Upload findings by concern
+        id: upload-concerns
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: commit-concerns-${{ inputs.app-id }}
+          path: ${{ runner.temp }}/cicd-concerns/
+          if-no-files-found: ignore
+          overwrite: true
           retention-days: 90
 
       - name: Expose uploaded bundle identity

@@ -69,6 +69,9 @@ jobs:
     # Override inputs if needed, e.g.:
     # with:
     #   fail-on: MEDIUM
+    #   runs-on: ubuntu-latest  # An organisation larger-runner label for more CPU.
+    #   parallelism: 1  # Source groups and test legs in flight; integer 1–4.
+    #   node-project-limit: 4  # Raise explicitly for independent Node apps.
     #   npm-feed-url: https://npm.internal.example.com
     #   npm-feed-routing: npmrc   # feed without a public upstream; .npmrc routes scopes
     #   nuget-feed-url: https://nuget.internal.example.com
@@ -169,10 +172,13 @@ jobs:
     #   require-intent: true
 
   # ─── Consume the results (ADR-006) ──────────────────────────────────
-  # The reusable workflow declares outputs (evidence-artifact, passed,
-  # findings-count, findings-by-severity, coverage-ratchet, gates) so a
-  # downstream job can gate or notify from needs.precommit.outputs.*
-  # without parsing cicd's internals. `if: always()` matters: a tripped
+  # The reusable workflow declares outputs (evidence-artifact,
+  # concerns-artifact, passed, findings-count, findings-by-severity,
+  # coverage-ratchet, gates) so a downstream job can gate or notify from
+  # needs.precommit.outputs.* without parsing cicd's internals.
+  # concerns-artifact holds concerns/index.json and one small JSON file per
+  # concern with that concern's findings — the way to one run's SAST or SCA
+  # findings without the full archive. The PR comment names it too. `if: always()` matters: a tripped
   # gate fails the precommit job, and without it your consumer job is
   # skipped exactly when you most want the verdict.
   # on-verdict:
@@ -182,9 +188,6 @@ jobs:
   #   steps:
   #     - uses: actions/download-artifact@v4
   #       with:
-      # runs-on: ubuntu-latest  # An organisation larger-runner label for more CPU.
-      # parallelism: 1  # Source groups and test legs in flight; integer 1–4.
-      # node-project-limit: 4  # Raise explicitly for independent Node apps.
   #         name: ${{ needs.precommit.outputs.evidence-artifact }}
   #         path: reports
   #     - run: |

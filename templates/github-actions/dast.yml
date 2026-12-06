@@ -167,6 +167,10 @@ jobs:
   #                        one. 90-day retention. findings.sarif normally has no
   #                        source-located DAST runs and is not uploaded to Code
   #                        Scanning; read combined evidence, comment.md and parts/.
+  #   concerns-artifact    name of the findings-by-concern artifact:
+  #                        concerns/index.json and one JSON file per concern,
+  #                        each with that concern's findings, the commit and
+  #                        the run. Empty when nothing was uploaded.
   #   passed               "true" only when the scan ran and found nothing at
   #                        or above fail-on. "false" also covers a scan that
   #                        could not run — a target that was never reached

@@ -21,7 +21,8 @@ class ApplicationWorkflow(unittest.TestCase):
     def test_evidence_only_permissions_and_actions(self):
         self.assertRegex(self.workflow, r"(?m)^permissions:\n  contents: read\n\n")
         actions = re.findall(r"(?:^|\n)\s*(?:- )?uses: ([^@\s]+)@", self.workflow)
-        self.assertEqual(actions, ["actions/checkout", "actions/upload-artifact", "actions/upload-artifact"])
+        # Evidence, findings by concern, then the deployable candidate.
+        self.assertEqual(actions, ["actions/checkout", "actions/upload-artifact", "actions/upload-artifact", "actions/upload-artifact"])
         # The modules are fetched from the public repository: no token is
         # minted, and nothing writes ~/.git-credentials.
         self.assertNotIn("create-github-app-token", self.workflow)
@@ -29,6 +30,23 @@ class ApplicationWorkflow(unittest.TestCase):
         body = "\n".join(self.steps)
         for publishing in ("GITHUB_STEP_SUMMARY", "upload-sarif", "deploy-pages", "teams-webhook"):
             self.assertNotIn(publishing, body)
+
+    def test_findings_by_concern_are_their_own_artifact(self):
+        # One app's findings by concern, fetchable by run id without the full
+        # bundle. Staged so the downloaded paths keep the concerns/ prefix the
+        # index names, and named only when something was uploaded.
+        upload = self.step("upload-concerns")
+        self.assertIn("name: commit-concerns-${{ inputs.app-id }}\n", upload)
+        self.assertIn("path: ${{ runner.temp }}/cicd-concerns/\n", upload)
+        self.assertIn("overwrite: true", upload)
+        stage = next(s for s in self.steps if s.startswith("name: Stage findings by concern"))
+        self.assertIn('cp -R "$EVIDENCE_DIR/concerns" "$RUNNER_TEMP/cicd-concerns/"', stage)
+        self.assertIn("EVIDENCE_DIR: ${{ steps.execute.outputs.evidence-path }}", stage)
+        self.assertIn(
+            "concerns-artifact: ${{ steps.upload-concerns.outputs.artifact-id != '' && format('commit-concerns-{0}', inputs.app-id) || '' }}",
+            self.workflow,
+        )
+        self.assertIn("value: ${{ jobs.commit.outputs.concerns-artifact }}", self.workflow)
 
     def test_deployable_requires_passed_gate_and_separate_upload(self):
         upload = self.step("build-artifact")

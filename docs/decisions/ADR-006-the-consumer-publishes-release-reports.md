@@ -54,6 +54,22 @@ GitHub's reusable-workflow outputs contract; ADO callers consume the evidence
 artifact rather than `workflow_call` outputs. Template source alone does not
 prove an adopted pipeline ran successfully or produced fresh evidence.
 
+## Amendment: findings by concern
+
+The evidence directory's `concerns/` files are part of the contract:
+`concerns/index.json` and `concerns/<concern>.json`, versioned `concerns/1.0`,
+each carrying that concern's verdict, its findings, the scanned commit and the
+run. The reusable workflows also upload `concerns/` as an artifact of its own
+and declare it as the `concerns-artifact` output: `precommit-concerns`,
+`commit-concerns`, `commit-concerns-<app-id>` and `dast-concerns-<mode>`. The
+Azure DevOps templates publish `precommit-concerns-<job attempt>`,
+`commit-concerns-<job attempt>` and `dast-concerns-<job attempt>`. Renaming any
+of these is a breaking change. The GitHub names carry no commit, because a pull
+request run scans a merge commit nobody can derive from the pull request; the
+artifact is found by its run, which the report links and names it beside. The
+full evidence artifact keeps its name and its contents. See
+[findings by concern](../reference/findings-by-concern.md).
+
 ## Consequences
 Easier: consumers publish from a named contract instead of source-diving;
 a caller can gate on `passed` and per-gate `gates` without downloading the

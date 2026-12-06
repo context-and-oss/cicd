@@ -143,6 +143,10 @@ jobs:
   #                        (combined-evidence.json, findings.sarif,
   #                        sbom.cdx.json, comment.md). 90-day retention —
   #                        publish at release time, not later.
+  #   concerns-artifact    name of the findings-by-concern artifact:
+  #                        concerns/index.json and one JSON file per concern,
+  #                        each with that concern's findings, the commit and
+  #                        the run. Empty when nothing was uploaded.
   #   passed               "true" only when every gate passed; "false"
   #                        also covers a gate that could not run
   #   findings-count       total findings across all gates
