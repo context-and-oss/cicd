@@ -27,8 +27,9 @@ type Evidence struct{}
 //   - sbom.cdx.json           — merged CycloneDX document from sbom/vuln-scan modules
 //   - parts/NN-<module>.json  — each input envelope, byte-for-byte as produced
 //   - parts/index.json        — what parts/ should contain, and what each part said
-//   - concerns/<concern>.json — the run re-indexed by question (sast, sca, …),
-//     as pointers into parts/ rather than copies
+//   - concerns/<concern>.json — the run re-indexed by question (sast, sca, …):
+//     each concern's verdict, its rows pointing into parts/, and its own
+//     findings, traced to the run (see concernrecords.go)
 //   - concerns/index.json     — every concern answered, and every one that was
 //     not — the denominator that stops a missing section reading as a clean one
 //
@@ -154,6 +155,10 @@ func (m *Evidence) Wrap(
 	// Bound the detail list before marshalling, and record the truncation in the
 	// same document it applies to — a reader must not have to know this cap
 	// exists to know whether they are looking at all of it.
+	// The whole merged list, kept before the cap: each concern file takes its
+	// share of it, under its own cap, so a concern the combined cap cut short
+	// is still listed in full in its own file. See concernrecords.go.
+	allFindings := combined.Findings
 	var truncated string
 	combined.Findings, truncated = capFindings(combined.Findings)
 	if truncated != "" {
@@ -243,7 +248,8 @@ func (m *Evidence) Wrap(
 	// The same run, indexed by the question instead of by the producer. Written
 	// after parts/ because every row in it points at a file parts/ just wrote:
 	// an index naming a file that does not exist is worse than no index.
-	concernFiles, concernIdx := buildConcerns(envs, names)
+	concernSummaries, concernSummaryIdx := buildConcerns(envs, names)
+	concernFiles, concernIdx := concernRecords(concernSummaries, concernSummaryIdx, allFindings, repo, run, !omitSbom)
 	for _, entry := range concernIdx.Concerns {
 		name := filepath.Join(concernsDirName, filepath.Base(entry.File))
 		data, err := marshalBundleDoc(name, concernFiles[filepath.Base(entry.File)])

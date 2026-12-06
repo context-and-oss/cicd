@@ -10,11 +10,17 @@ package main
 // trivia, and it is the last thing standing between this bundle and a report
 // somebody can send to a customer.
 //
-// concerns/ holds POINTERS, not copies. Each row names the part file its
-// evidence lives in and restates only the counts a reader scans; the findings
-// themselves stay in findings.sarif and in the verbatim envelope under parts/.
-// Copying them would double the bundle's largest documents to say nothing new,
-// and it would create a second copy that can disagree with the first.
+// This file folds the rows: which tools answered each concern, with what
+// verdict, and the part file each row's envelope lives in. Each row names
+// that part, so a reader has one hop to the verbatim envelope.
+//
+// The files under concerns/ also carry each concern's findings. That is
+// concernrecords.go, and it reverses the rule this directory started with,
+// that concerns/ held pointers and never copies: a pointer to a part of
+// megabytes, whose SARIF still held the results suppressions had removed, did
+// not answer "what did SAST find?". The copies are a partition of the one
+// merged list combined-evidence.json is cut from, so they cannot disagree
+// with it.
 
 // concernOrder is the order a report reads, not alphabetical and not the order
 // the modules happen to run in.
@@ -52,10 +58,9 @@ const unclassifiedFile = "unclassified.json"
 // concernRow is one tool's contribution to one concern, and where to read the
 // rest of it.
 //
-// Part is the pointer that makes this a index rather than a duplicate. It names
-// a file in parts/, so a reader who wants the SARIF, the args, the timestamps
-// or anything else this row omits has one hop to make and does not have to
-// guess which module produced what.
+// Part names a file in parts/, so a reader who wants the SARIF, the args, the
+// timestamps or anything else this row omits has one hop to make and does not
+// have to guess which module produced what.
 type concernRow struct {
 	Part          string    `json:"part"`
 	ModuleName    string    `json:"moduleName"`
