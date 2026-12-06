@@ -171,6 +171,17 @@ JavaScript scans use this path, including custom rules and compatibility reruns.
   name their `package`, `installedVersion` and `fixedVersion`, and licence
   findings their `package` and `license`, as fields beside the message. See
   [specs/say-what-each-tool-left-out.md](../../specs/say-what-each-tool-left-out.md).
+- Every finding this module produces states whether it is a security finding,
+  as `category`, with the source that decided it. Opengrep's rules state it in
+  their own metadata, and cicd's own rules all say `security`. The Roslyn
+  analyzers state it as the rule category (the leg keeps only `Security`).
+  zizmor states it as its audits' tags, and every finding is classified
+  `security` on zizmor's word, including hygiene audits such as
+  `self-repository`; filter by severity to set those aside. Those are
+  `scanner-metadata`. Secrets, known vulnerabilities, DAST alerts and the taint
+  scan's findings are `security` by what the leg is, from `producer`. Licence
+  findings are not classified. See
+  [specs/say-which-findings-are-security.md](../../specs/say-which-findings-are-security.md).
 - Known categories are `security`, `correctness`, `maintainability`, `style`
   and `unknown`. Missing or unsupported metadata leaves the field absent
   (unknown); category is never guessed from rule names or severity.

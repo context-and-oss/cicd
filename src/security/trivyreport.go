@@ -167,6 +167,10 @@ func trivyFindings(doc *trivyNativeDoc) []Finding {
 				Package:          v.PkgName,
 				InstalledVersion: v.InstalledVersion,
 				FixedVersion:     v.FixedVersion,
+				// A known vulnerability in a resolved package is a security
+				// finding by what the scan is.
+				Category:             categorySecurity,
+				ClassificationSource: sourceProducer,
 				// Every vulnerability row is a dependency finding, whichever
 				// scope it was found in. Said on the row because the
 				// envelopes that carry these also carry secrets and SAST runs

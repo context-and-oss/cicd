@@ -27,6 +27,7 @@ violation contains finding if {
 		"title": "GitHub Actions workflow missing permissions block",
 		"severity": "medium",
 		"category": "ops",
+		"classification": "security",
 		"resource": "workflow",
 		"remediation": "Add 'permissions: read-all' at the workflow level and grant write access only to the scopes that need it",
 	}
@@ -60,6 +61,7 @@ violation contains finding if {
 		"title": "GitHub Actions uses pull_request_target trigger",
 		"severity": "high",
 		"category": "ops",
+		"classification": "security",
 		"resource": "workflow",
 		"remediation": "Replace with pull_request trigger, or checkout untrusted code in a separate job with read-only permissions and no secret access",
 	}
@@ -85,6 +87,7 @@ violation contains finding if {
 		"title": "GitHub Actions action not SHA-pinned",
 		"severity": "medium",
 		"category": "ops",
+		"classification": "security",
 		"resource": step.uses,
 		"remediation": "Pin to a full commit SHA (e.g. actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683) and use Dependabot to keep it current",
 	}
@@ -102,6 +105,7 @@ violation contains finding if {
 		"title": "Azure DevOps pipeline missing trigger configuration",
 		"severity": "medium",
 		"category": "ops",
+		"classification": "maintainability",
 		"resource": "pipeline",
 		"remediation": "Add a trigger block that restricts CI runs to specific branches (e.g. trigger: [main, release/*])",
 	}
@@ -120,6 +124,7 @@ violation contains finding if {
 		"title": "Azure DevOps deployment job missing environment",
 		"severity": "high",
 		"category": "ops",
+		"classification": "security",
 		"resource": job.deployment,
 		"remediation": "Add 'environment: <name>' to the deployment job; configure approval checks on that environment in the Azure DevOps portal",
 	}

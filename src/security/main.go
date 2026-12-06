@@ -799,7 +799,9 @@ func (m *Security) ScanTaint(
 		}),
 		// The envelope declares SAST and its findings inherit that; the run
 		// says it too, so findings.sarif names the question each run answers.
-		SARIFReport: stampSARIFConcern(res.SARIF, ConcernSAST),
+		// Every taint finding is an untrusted-input flow from cicd's own
+		// rules, so cicd classifies it as security.
+		SARIFReport: stampSARIFConcern(classifySARIF(res.SARIF, allSecurity), ConcernSAST),
 		Warnings:    res.Warnings,
 		Errors:      res.Errs,
 	}

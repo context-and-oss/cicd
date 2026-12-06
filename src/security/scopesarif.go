@@ -27,10 +27,13 @@ import "encoding/json"
 // A nil document stays nil and is skipped by the merge: a tool with nothing to
 // say contributes no run, declared or otherwise.
 func sourceScanSARIF(sast, roslyn, zizmor, secrets json.RawMessage) json.RawMessage {
+	// Opengrep's results carry their rules' own category already
+	// (semgrep_metadata.py). The analyzers state theirs as a rule category
+	// and zizmor as rule tags; see sarifclassify.go.
 	return mergeSARIF(
 		stampSARIFConcern(sast, ConcernSAST),
-		stampSARIFConcern(roslyn, ConcernSAST),
-		stampSARIFConcern(zizmor, ConcernSAST),
+		stampSARIFConcern(classifySARIF(roslyn, byRuleCategory), ConcernSAST),
+		stampSARIFConcern(classifySARIF(zizmor, byRuleTags), ConcernSAST),
 		secretsScanSARIF(secrets, "error"),
 	)
 }
@@ -46,5 +49,7 @@ func secretsScanSARIF(raw json.RawMessage, level string) json.RawMessage {
 	if level != "" {
 		raw = stampSARIFLevel(raw, level)
 	}
-	return stampSARIFConcern(raw, ConcernSecrets)
+	// Every finding is a committed credential: a security finding by what
+	// the scan is.
+	return stampSARIFConcern(classifySARIF(raw, allSecurity), ConcernSecrets)
 }

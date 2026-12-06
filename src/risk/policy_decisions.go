@@ -8,11 +8,12 @@ import (
 )
 
 type reportViol struct {
-	Msg      string `json:"msg"`
-	Severity string `json:"severity"`
-	PolicyID string `json:"policyId,omitempty"`
-	File     string `json:"file,omitempty"`
-	Resource string `json:"resource,omitempty"`
+	Msg            string `json:"msg"`
+	Severity       string `json:"severity"`
+	PolicyID       string `json:"policyId,omitempty"`
+	File           string `json:"file,omitempty"`
+	Resource       string `json:"resource,omitempty"`
+	Classification string `json:"classification,omitempty"`
 }
 
 type overriddenPolicyViolation struct {

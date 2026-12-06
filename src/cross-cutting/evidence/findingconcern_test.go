@@ -177,3 +177,45 @@ func TestEveryIndexedConcernIsAccepted(t *testing.T) {
 		t.Error("the absence of a concern was accepted as one")
 	}
 }
+
+// TestACategoryIsTakenOnlyWithANamedSource: a category is accepted when the
+// scanner's rule states it or when cicd states it from what the leg is, and
+// refused when nobody claims it — a category a reader cannot weigh is a guess.
+func TestACategoryIsTakenOnlyWithANamedSource(t *testing.T) {
+	doc := json.RawMessage(`{"runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[
+	  {"ruleId":"a","level":"error","message":{"text":"m"},"properties":{"cicdFindingMetadata":{"category":"security","classificationSource":"producer"}}},
+	  {"ruleId":"b","level":"error","message":{"text":"m"},"properties":{"cicdFindingMetadata":{"category":"security","classificationSource":"scanner-metadata"}}},
+	  {"ruleId":"c","level":"error","message":{"text":"m"},"properties":{"cicdFindingMetadata":{"category":"security","classificationSource":"a-hunch"}}},
+	  {"ruleId":"d","level":"error","message":{"text":"m"},"properties":{"cicdFindingMetadata":{"category":"security"}}}]}]}`)
+	got := map[string]Finding{}
+	for _, f := range sarifFindings(doc) {
+		got[f.Rule] = f
+	}
+	for rule, want := range map[string][2]string{
+		"a": {"security", "producer"},
+		"b": {"security", "scanner-metadata"},
+		"c": {"", ""},
+		"d": {"", ""},
+	} {
+		if f := got[rule]; f.Category != want[0] || f.ClassificationSource != want[1] {
+			t.Errorf("%s = %q from %q, want %q from %q", rule, f.Category, f.ClassificationSource, want[0], want[1])
+		}
+	}
+}
+
+// TestTheIndexSaysWhatAConcernLeftOut: the index entry, and the combined
+// envelope's concern rollup, carry the concern's omissions, so a reader of
+// either sees that a CLEAN concern set findings aside without opening the
+// concern file.
+func TestTheIndexSaysWhatAConcernLeftOut(t *testing.T) {
+	envs := []*envelope{env("security", SourceStatus{ModuleName: "security", Tool: "trivy", Concern: ConcernSCA,
+		Passed: true, Outcome: OutcomeClean, Omitted: []Omission{{OmissionAccepted, 60}}})}
+	_, idx := buildConcerns(envs, []string{"01-security.json"})
+	if len(idx.Concerns) != 1 || len(idx.Concerns[0].Omitted) != 1 || idx.Concerns[0].Omitted[0] != (Omission{OmissionAccepted, 60}) {
+		t.Errorf("index entry = %+v, want 60 accepted", idx.Concerns)
+	}
+	rep := concernReport(envs)
+	if len(rep.Answered) != 1 || len(rep.Answered[0].Omitted) != 1 || rep.Answered[0].Omitted[0].Count != 60 {
+		t.Errorf("combined rollup = %+v, want 60 accepted", rep.Answered)
+	}
+}

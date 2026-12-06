@@ -54,6 +54,9 @@ dagger -m ./src/cross-cutting/evidence call wrap \
   result property emitted by security; malformed/absent metadata leaves a
   finding unclassified, never omitted. Explicit producer fields pass through.
   No category/confidence is inferred from tool name, severity or SARIF precision.
+  A category is taken only with a named `classificationSource`:
+  `scanner-metadata` (the matching rule's own metadata) or `producer` (cicd,
+  from what the leg is, for a tool whose every finding is of one kind).
   These fields do not affect counts/gates or existing ordering priorities;
   metadata is a final deterministic tiebreak, and list fields participate in
   the serialized deduplication key. See
@@ -82,7 +85,7 @@ dagger -m ./src/cross-cutting/evidence call wrap \
   rows and findings whose producer declared no concern, and
   `concerns/index.json` listing the answered concerns in `concernOrder` with
   the rest under `notAnswered`. `intent` is the eleventh concern, last after
-  `coverage`. Each file (schema `concerns/1.1`) names the checkout and the run,
+  `coverage`. Each file (schema `concerns/1.2`) names the checkout and the run,
   the concern's verdict and tool rows with their `part` pointers, and that
   concern's own `findings` with a `listing` of how many were listed,
   available and cut by its own cap of 1,000. The per-concern lists are a
@@ -93,7 +96,8 @@ dagger -m ./src/cross-cutting/evidence call wrap \
   written. Each tool row carries its own `errors`, `warnings` and `omitted`
   when its producer attributed them, and the concern sums `omitted` by reason
   (`foldOmitted`), so a zero `findingsCount` beside suppressed or accepted
-  findings does not read as clean. See
+  findings does not read as clean. The index entries, and the combined
+  envelope's `concerns` rollups, carry the same sum. See
   [specs/index-the-evidence-by-concern.md](../../../specs/index-the-evidence-by-concern.md)
   and
   [specs/concern-files-carry-their-findings.md](../../../specs/concern-files-carry-their-findings.md)
