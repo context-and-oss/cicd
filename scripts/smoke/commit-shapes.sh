@@ -178,6 +178,14 @@ assert_source_gate() {
   jassert "intent did not gate the commit stage" "$combined" \
     'not any(f.get("tool")=="intent-gate" for f in (d.get("findings") or []))' || rc=1
 
+  # Every listed finding names the concern it answers. The envelopes behind
+  # this file each answer several concerns, so a finding is filed only by what
+  # its producer declared, and one that arrives with no concern is a producer
+  # that stopped declaring. It would still be counted and listed, which is why
+  # nothing else here would notice.
+  jassert "every finding names its concern" "$combined" \
+    'all(f.get("concern") for f in (d.get("findings") or []))' || rc=1
+
   # The aggregate envelope must be a well-formed, gated result.
   jassert "combined-evidence schema" "$combined" \
     "d.get('schemaVersion')=='$expected_schema_version' and 'passed' in d and 'findingsCount' in d" || rc=1

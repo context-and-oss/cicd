@@ -344,7 +344,7 @@ func (m *Stage2) Run(
 		if err == nil {
 			continue
 		}
-		e := unusableEvidence(legs[i].name, repoContext{RepoURL: repoUrl, CommitSHA: commitSha, Branch: branch}, time.Now().UTC())
+		e := unusableEvidence(legs[i].name, legs[i].concerns, repoContext{RepoURL: repoUrl, CommitSHA: commitSha, Branch: branch}, time.Now().UTC())
 		data, marshalErr := json.Marshal(e)
 		if marshalErr != nil {
 			return nil, marshalErr

@@ -139,7 +139,14 @@ func (f *checkFold) addLint(lang string, env *envelope, ran bool, err error) {
 		f.Combined[sev] += cnt
 	}
 	if env.SARIFReport != nil {
-		f.SARIFReports = append(f.SARIFReports, env.SARIFReport)
+		// Declared a lint run here as well as where the leg builds its
+		// envelope. The combined envelope answers lint, tests and coverage and
+		// so declares no single concern; once the documents are merged the
+		// only thing left to say which findings are lint is the run they sit
+		// in. This is the same fold that files the leg's row under
+		// ConcernLint a few lines up, so the row and its findings cannot be
+		// filed apart.
+		f.SARIFReports = append(f.SARIFReports, stampSARIFConcern(env.SARIFReport, ConcernLint))
 	}
 }
 

@@ -147,6 +147,20 @@
       ]
     },
     {
+      "reason": "stampSARIFConcern: the declaration, on each SARIF run, of the concern its results answer. security and quality both merge several tools' runs into one envelope that declares no single concern, and the aggregator files a finding by its run's declaration rather than by matching driver names against rows. A copy that stamped a different property would leave that module's findings unclassified with nothing failing.",
+      "paths": [
+        "src/security/sarifconcern.go",
+        "src/quality/sarifconcern.go"
+      ]
+    },
+    {
+      "reason": "The test table for stampSARIFConcern, kept beside each copy so either module's unit suite proves the function it compiles.",
+      "paths": [
+        "src/security/sarifconcern_test.go",
+        "src/quality/sarifconcern_test.go"
+      ]
+    },
+    {
       "reason": "The audit tail every composite ends in: Wrap, the Teams delivery as evidence, Wrap again (which is what performs the lazy notification), then the PR comment. commit, precommit and dast each carried a hand-kept copy, and a copy that drops the second Wrap stops sending cards while every run still reports success. The copies import their own module's SDK, so that one line is the declared difference.",
       "may_differ_by": "module-sdk-import",
       "paths": [

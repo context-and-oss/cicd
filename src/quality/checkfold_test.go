@@ -237,3 +237,41 @@ func TestNonRunMatrixErroredTestLegFailsTheAggregate(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckFoldDeclaresLintRunsAsLint: the combined envelope answers three
+// concerns and declares none of its own, so its lint findings can only be
+// filed by the run they sit in. Every run the fold merges says lint — one per
+// language, and every run of a leg that shipped several.
+func TestCheckFoldDeclaresLintRunsAsLint(t *testing.T) {
+	node := legEnvelope("eslint", false, OutcomeFindings)
+	node.SARIFReport = json.RawMessage(`{"version":"2.1.0","runs":[
+	  {"tool":{"driver":{"name":"eslint"}},"automationDetails":{"id":"cicd/eslint/Client"},"results":[]},
+	  {"tool":{"driver":{"name":"eslint"}},"automationDetails":{"id":"cicd/eslint/Admin"},"results":[]}]}`)
+	golang := legEnvelope("golangci-lint", true, OutcomeClean)
+	golang.SARIFReport = json.RawMessage(`{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[]}]}`)
+
+	f := newCheckFold([]string{"node", "go"}, nil)
+	f.addLint("node", node, true, nil)
+	f.addLint("go", golang, true, nil)
+	env := buildCheckEnvelope(f, []string{"node", "go"}, checkRepo(), SeverityHigh, time.Now())
+	if env.Concern != "" {
+		t.Fatalf("the fused envelope declares %q; its concerns are stated per row", env.Concern)
+	}
+
+	var doc struct {
+		Runs []struct {
+			Properties map[string]any `json:"properties"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(env.SARIFReport, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Runs) != 3 {
+		t.Fatalf("got %d runs, want eslint's two and golangci-lint's one", len(doc.Runs))
+	}
+	for i, run := range doc.Runs {
+		if run.Properties[sarifConcernProperty] != string(ConcernLint) {
+			t.Errorf("run %d declares %v, want lint", i, run.Properties[sarifConcernProperty])
+		}
+	}
+}

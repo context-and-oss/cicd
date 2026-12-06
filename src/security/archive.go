@@ -189,7 +189,9 @@ func (m *Security) ScanArchive(
 		Sources: perToolSources(scopeArchive, threshold, tools...),
 		// Secrets are counted HIGH; stamp the same level into gitleaks' SARIF
 		// so the detail rows agree with the counts (see stampSARIFLevel).
-		SARIFReport:     stampSARIFLevel(sarifSecrets, "error"),
+		// The run is also declared a secrets run: this envelope answers two
+		// concerns, and its vulnerability rows say theirs themselves.
+		SARIFReport:     secretsScanSARIF(sarifSecrets, "error"),
 		CycloneDXReport: vuln.CycloneDX,
 		// Vulnerability detail only — see the note in ScanSource.
 		Findings: vuln.Findings,

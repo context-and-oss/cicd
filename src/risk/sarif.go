@@ -22,6 +22,16 @@ type riskSARIFRun struct {
 	Tool        riskSARIFTool         `json:"tool"`
 	Invocations []riskSARIFInvocation `json:"invocations"`
 	Results     []riskSARIFResult     `json:"results"`
+	// Properties declares the concern every result of the run answers, under
+	// the key the aggregator reads. The envelope already says IaC, and the
+	// aggregator hands that down to these findings; this says it on the run
+	// too, so a reader holding only findings.sarif can tell which run answers
+	// which question.
+	Properties riskSARIFRunProperties `json:"properties"`
+}
+
+type riskSARIFRunProperties struct {
+	Concern Concern `json:"cicdConcern"`
 }
 
 type riskSARIFTool struct {
@@ -162,6 +172,7 @@ func buildRiskSARIF(violations []reportViol, ran bool, runErrors []string) (json
 			}},
 			Invocations: []riskSARIFInvocation{invocation},
 			Results:     results,
+			Properties:  riskSARIFRunProperties{Concern: ConcernIaC},
 		}},
 	}
 	return json.Marshal(doc)

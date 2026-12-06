@@ -155,6 +155,14 @@ JavaScript scans use this path, including custom rules and compatibility reruns.
 - `concern: sast` declares the scan that produced the match. A custom style
   rule can therefore have concern `sast` and category `style`: concern is not
   proof of security relevance.
+- Every finding this module produces declares its concern, not only SAST
+  matches. Each SARIF run carries `properties.cicdConcern` (`sast` for
+  Opengrep, the Roslyn analyzers, zizmor and the taint scan; `secrets` for the
+  secrets scanner), and the rows the module states outright declare theirs on
+  the row (`sca`, `licenses`, `dast`). The source, archive and image scans each
+  answer several concerns under one envelope, so the run or the row is the only
+  place the answer can live. See
+  [specs/every-finding-names-its-concern.md](../../specs/every-finding-names-its-concern.md).
 - Known categories are `security`, `correctness`, `maintainability`, `style`
   and `unknown`. Missing or unsupported metadata leaves the field absent
   (unknown); category is never guessed from rule names or severity.

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"testing"
+	"time"
 )
 
 // env builds an envelope with per-tool rows, the shape a fused module produces.
@@ -399,5 +400,53 @@ func TestIntentConcernIsNotAnsweredWithoutTheGate(t *testing.T) {
 	rep := concernReport(envs)
 	if n := len(rep.NotAnswered); n == 0 || rep.NotAnswered[n-1] != ConcernIntent {
 		t.Errorf("combined concerns.notAnswered = %v, want intent", rep.NotAnswered)
+	}
+}
+
+// TestALegThatProducedNothingIsAnsweredAsError: stage-2 records a leg whose
+// module returned no evidence as one failed envelope, with a row for each
+// concern the leg was called to answer. Those concerns must be reported as
+// answered with ERROR. Listed under notAnswered they would read as questions
+// this pipeline never asked, which is how a repository with no SAST leg
+// reads — and a source scan that crashed is not that.
+func TestALegThatProducedNothingIsAnsweredAsError(t *testing.T) {
+	failed := &envelope{
+		ModuleName: "stage-2", Stage: "stage-2", Tool: toolInfo{Name: "source security"},
+		Passed: false, Outcome: OutcomeError,
+		Errors: []string{"source security: execution did not produce usable evidence; inspect the execution log"},
+	}
+	for _, c := range []Concern{ConcernSAST, ConcernSecrets, ConcernSCA, ConcernSBOM} {
+		failed.Sources = append(failed.Sources, SourceStatus{
+			ModuleName: "stage-2", Stage: "stage-2", Tool: "source security",
+			Concern: c, Passed: false, Outcome: OutcomeError, ErrorsCount: 1,
+		})
+	}
+	envs := []*envelope{env("quality", row("golangci-lint", ConcernLint, OutcomeClean, 0)), failed}
+	files, idx := buildConcerns(envs, []string{"01-quality.json", "02-stage-2-source-security.json"})
+
+	for _, name := range []string{"sast.json", "secrets.json", "sca.json", "sbom.json"} {
+		sum, ok := files[name]
+		if !ok {
+			t.Errorf("no concerns/%s for a leg that failed to answer it; got %v", name, keys(files))
+			continue
+		}
+		if sum.Passed || sum.Outcome != OutcomeError || sum.ErrorsCount != 1 || len(sum.Tools) != 1 {
+			t.Errorf("%s = %+v, want one failed ERROR row", name, sum)
+		}
+		if sum.Tools[0].Part != "parts/02-stage-2-source-security.json" {
+			t.Errorf("%s points at %q, want the failed leg's envelope", name, sum.Tools[0].Part)
+		}
+	}
+	for _, c := range idx.NotAnswered {
+		switch c {
+		case ConcernSAST, ConcernSecrets, ConcernSCA, ConcernSBOM:
+			t.Errorf("%s is listed as not answered; the leg that answers it failed", c)
+		}
+	}
+	if _, ok := files[unclassifiedFile]; ok {
+		t.Errorf("the failed leg was filed as unclassified: %v", keys(files))
+	}
+	if combined := buildCombined(moduleName, moduleStage, repoContext{}, envs, time.Now()); combined.Passed {
+		t.Error("a run with a leg that produced nothing passed")
 	}
 }
