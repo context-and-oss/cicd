@@ -103,9 +103,10 @@ class InlineCopiesTests(unittest.TestCase):
         for name in ["ci.yml", "cd.yml", "release.yml", "dogfood-precommit.yml", "dogfood-commit.yml"]:
             steps = list(install_steps(WORKFLOWS / name))
             self.assertTrue(steps, f"{name} has no Install Dagger step")
+            prefix = "$/" if name == "dogfood-commit.yml" else "./"
             for step in steps:
                 with self.subTest(workflow=name):
-                    self.assertEqual(step.get("uses"), "./.github/actions/install-dagger")
+                    self.assertEqual(step.get("uses"), f"{prefix}.github/actions/install-dagger")
                     self.assertEqual(step.get("with", {}).get("version"), "${{ env.DAGGER_VERSION }}")
 
     def test_every_dagger_version_across_the_workflows_is_identical(self):

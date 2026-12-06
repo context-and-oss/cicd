@@ -10,3 +10,6 @@ vulnerability acceptances. It publishes the evidence before checking the
 verdict. A failed gate or missing verdict fails the nightly run, not the PR or
 release checks. Manual dispatch lets a maintainer check the workflow without
 waiting for the next scheduled run.
+
+Use the self-repository action reference for the nightly installer because it
+binds the action to the same commit as the workflow, not the runner workspace.

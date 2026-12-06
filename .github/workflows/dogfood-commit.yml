@@ -29,7 +29,7 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/scripts/ci/prepare-dogfood-storage.sh"
 
       - name: Install Dagger CLI
-        uses: ./.github/actions/install-dagger
+        uses: $/.github/actions/install-dagger
         with:
           version: ${{ env.DAGGER_VERSION }}
 
