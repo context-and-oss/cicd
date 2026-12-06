@@ -217,6 +217,22 @@
           "type": "string",
           "description": "Origin of descriptive classification, not an independent verification.",
           "enum": ["scanner-metadata"]
+        },
+        "package": {
+          "type": "string",
+          "description": "The resolved package a dependency or licence finding is about, as the scanner named it."
+        },
+        "installedVersion": {
+          "type": "string",
+          "description": "The package version the scanner found installed."
+        },
+        "fixedVersion": {
+          "type": "string",
+          "description": "The version the scanner named as fixing the vulnerability. Absent means none was named."
+        },
+        "license": {
+          "type": "string",
+          "description": "The licence a licence finding is about."
         }
       },
       "additionalProperties": false
@@ -304,7 +320,32 @@
         "warningsCount": {
           "type": "integer",
           "minimum": 0
+        },
+        "errors": {
+          "description": "This row's own error texts, when its producer attributed them. Absent is not the same claim as none; errorsCount still counts them.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "warnings": {
+          "description": "This row's own warning texts, when its producer attributed them. Absent is not the same claim as none; warningsCount still counts them.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "omitted": {
+          "description": "Findings this tool found and left out of findingsCount, by reason. A zero count with omissions beside it is not a clean result.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/omission"}
         }
+      },
+      "additionalProperties": false
+    },
+    "omission": {
+      "description": "A number of findings a tool left out of its count. suppressed: removed by a suppression in the scanned repository (an inline comment, or the tool's ignore or configuration file). accepted: removed by an acceptance passed to cicd (an accepted vulnerability, a licence allowed by name).",
+      "type": "object",
+      "required": ["reason", "count"],
+      "properties": {
+        "reason": {"type": "string", "enum": ["suppressed", "accepted"]},
+        "count": {"type": "integer", "minimum": 1}
       },
       "additionalProperties": false
     },
@@ -383,7 +424,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "1.9.0"
+          "const": "1.10.0"
         },
         "moduleName": {
           "type": "string"

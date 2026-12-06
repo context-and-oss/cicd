@@ -35,7 +35,11 @@ const (
 	// It moves on its own, apart from the evidence envelope's SchemaVersion,
 	// because these files are not envelopes and a reader of one should not
 	// have to learn the other's history.
-	concernsSchemaVersion = "concerns/1.0"
+	//
+	// 1.1 added each row's own errors, warnings and omissions, and the
+	// concern's omissions summed by reason. Every addition is optional, so a
+	// reader of 1.0 reads a 1.1 file unchanged.
+	concernsSchemaVersion = "concerns/1.1"
 
 	// maxConcernFindings bounds the findings one concern file lists.
 	//

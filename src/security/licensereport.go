@@ -428,6 +428,8 @@ func evaluateLicenses(raw json.RawMessage, pol licensePolicy, ex *licenseExclude
 				Rule:         "license/" + cat,
 				Message:      licenseMessage(l.Name, cat, where),
 				ArtifactPath: l.FilePath,
+				Package:      l.PkgName,
+				License:      l.Name,
 				Concern:      ConcernLicenses,
 			})
 			rows = append(rows, row{

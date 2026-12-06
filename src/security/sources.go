@@ -44,7 +44,13 @@ type toolResult struct {
 	Name       string
 	BySeverity map[Severity]int
 	Err        error
-	Warnings   int
+	// Warnings is this scanner's own warning texts. The row counts them and
+	// carries them, so a reader of one row knows what the count counts; the
+	// fused envelope's warnings[] still holds every row's, in row order.
+	Warnings []string
+	// Omitted is what this scanner found and left out of BySeverity, by
+	// reason. The warning disclosing each omission stays in Warnings.
+	Omitted []Omission
 	// Skipped is an intentional, non-gating non-run: there was no applicable
 	// scope. It must be explicit because empty counts otherwise mean CLEAN.
 	Skipped bool
@@ -87,8 +93,10 @@ func perToolSources(scope string, threshold Severity, results ...toolResult) []S
 			total += c
 		}
 		errCount := 0
+		var errTexts []string
 		if r.Err != nil {
 			errCount = 1
+			errTexts = []string{r.Err.Error()}
 		}
 		outcome := scanOutcome(r.Err == nil, total)
 		// Findings outrank a contradictory skipped marker. Constructors never
@@ -113,7 +121,10 @@ func perToolSources(scope string, threshold Severity, results ...toolResult) []S
 			Rules:         r.Rules,
 			FindingsCount: total,
 			ErrorsCount:   errCount,
-			WarningsCount: r.Warnings,
+			WarningsCount: len(r.Warnings),
+			Errors:        errTexts,
+			Warnings:      r.Warnings,
+			Omitted:       r.Omitted,
 		})
 	}
 	return out
@@ -146,9 +157,9 @@ func licenseScanErr(scanErr, evalErr error) error {
 // single warnings[], in row order, and stays nil when every list is empty so
 // the envelope's `omitempty` still omits the key on a run with nothing to say.
 //
-// The per-row WarningsCount is the length of each input; this is the only
-// place the strings themselves are joined, so a row's count and the envelope's
-// list cannot disagree about whose warning is whose.
+// Each row carries its own list and counts it (perToolSources); this is the
+// only place the lists are joined, so a row's texts and the envelope's list
+// cannot disagree about whose warning is whose.
 func concatWarnings(lists ...[]string) []string {
 	var out []string
 	for _, l := range lists {

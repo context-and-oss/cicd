@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -273,5 +274,55 @@ func TestCheckFoldDeclaresLintRunsAsLint(t *testing.T) {
 		if run.Properties[sarifConcernProperty] != string(ConcernLint) {
 			t.Errorf("run %d declares %v, want lint", i, run.Properties[sarifConcernProperty])
 		}
+	}
+}
+
+// TestCheckFoldRowsCarryTheirOwnTexts: the combined envelope prefixes and
+// pools every leg's texts. Each row carries exactly the strings it added to
+// the pool, so a reader can see which language and which step said what, and
+// the row's counts count those strings.
+func TestCheckFoldRowsCarryTheirOwnTexts(t *testing.T) {
+	lint := legEnvelope("eslint", true, OutcomeClean)
+	lint.Warnings = []string{"rule x was skipped"}
+	test := legEnvelope("vitest", false, OutcomeFailed)
+	test.Errors = []string{"2 tests failed"}
+
+	f := newCheckFold([]string{"node", "go"}, nil)
+	f.addLint("node", lint, true, nil)
+	f.addTest("node", test, true, nil)
+	f.addLint("go", nil, false, errors.New("image pull failed"))
+	f.foldCoverage([]string{"node"}, false, 80, 0)
+
+	byKey := map[string]SourceStatus{}
+	for _, r := range f.Sources {
+		byKey[r.Tool+"/"+r.Scope] = r
+	}
+	want := map[string][2][]string{
+		"eslint/node":   {nil, {"lint node: rule x was skipped"}},
+		"vitest/node":   {{"test node: 2 tests failed"}, nil},
+		"lint/go":       {{"lint go: image pull failed"}, nil},
+		"coverage/node": {{byKey["coverage/node"].Errors[0]}, nil},
+	}
+	for key, w := range want {
+		r, ok := byKey[key]
+		if !ok {
+			t.Fatalf("no row %s in %+v", key, f.Sources)
+		}
+		if !reflect.DeepEqual(r.Errors, w[0]) || !reflect.DeepEqual(r.Warnings, w[1]) {
+			t.Errorf("%s texts = %v / %v, want %v / %v", key, r.Errors, r.Warnings, w[0], w[1])
+		}
+		if r.ErrorsCount != len(r.Errors) || r.WarningsCount != len(r.Warnings) {
+			t.Errorf("%s counts %d/%d disagree with its texts %v/%v", key, r.ErrorsCount, r.WarningsCount, r.Errors, r.Warnings)
+		}
+	}
+	// Every string a row carries is one the envelope carries, and the other
+	// way round.
+	var rowErrs, rowWarns []string
+	for _, r := range f.Sources {
+		rowErrs = append(rowErrs, r.Errors...)
+		rowWarns = append(rowWarns, r.Warnings...)
+	}
+	if !reflect.DeepEqual(rowErrs, f.Errs) || !reflect.DeepEqual(rowWarns, f.Warnings) {
+		t.Errorf("rows carry %v / %v, envelope %v / %v", rowErrs, rowWarns, f.Errs, f.Warnings)
 	}
 }

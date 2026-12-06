@@ -73,6 +73,12 @@ type concernRow struct {
 	FindingsCount int       `json:"findingsCount"`
 	ErrorsCount   int       `json:"errorsCount"`
 	WarningsCount int       `json:"warningsCount"`
+	// The row's own texts and omissions, carried so one concern file says
+	// why its tools' counts are what they are without a reader opening the
+	// part. Absent when the producer did not attribute them.
+	Errors   []string   `json:"errors,omitempty"`
+	Warnings []string   `json:"warnings,omitempty"`
+	Omitted  []Omission `json:"omitted,omitempty"`
 }
 
 // concernSummary is the whole answer to one question, and the file
@@ -80,14 +86,19 @@ type concernRow struct {
 type concernSummary struct {
 	// Concern is absent in unclassified.json, which is the one summary that
 	// names no concern because its rows named none.
-	Concern       Concern      `json:"concern,omitempty"`
-	Passed        bool         `json:"passed"`
-	Outcome       Outcome      `json:"outcome,omitempty"`
-	Examined      *Examined    `json:"examined,omitempty"`
-	FindingsCount int          `json:"findingsCount"`
-	ErrorsCount   int          `json:"errorsCount"`
-	WarningsCount int          `json:"warningsCount"`
-	Tools         []concernRow `json:"tools"`
+	Concern       Concern   `json:"concern,omitempty"`
+	Passed        bool      `json:"passed"`
+	Outcome       Outcome   `json:"outcome,omitempty"`
+	Examined      *Examined `json:"examined,omitempty"`
+	FindingsCount int       `json:"findingsCount"`
+	ErrorsCount   int       `json:"errorsCount"`
+	WarningsCount int       `json:"warningsCount"`
+	// Omitted is every row's omissions summed by reason: what this concern's
+	// tools found and left out of findingsCount. A zero findingsCount with an
+	// omission beside it is not a clean result, and this is where a reader of
+	// the concern file sees that without adding up the rows.
+	Omitted []Omission   `json:"omitted,omitempty"`
+	Tools   []concernRow `json:"tools"`
 }
 
 // concernEntry is one row of concerns/index.json: what a concern file is and
@@ -184,7 +195,36 @@ func summariseConcern(c Concern, rows []concernRow) concernSummary {
 	}
 	sum.Outcome = worstOutcome(outcomes)
 	sum.Examined = foldExamined(rows)
+	sum.Omitted = foldOmitted(rows)
 	return sum
+}
+
+// foldOmitted sums the rows' omissions by reason, in a fixed order so two runs
+// with the same omissions write the same bytes. A reason this version does not
+// know is kept, after the known ones and in the order first seen, rather than
+// dropped: a count nobody can classify is still a count of findings that were
+// left out.
+func foldOmitted(rows []concernRow) []Omission {
+	totals := map[string]int{}
+	var unknown []string
+	for _, r := range rows {
+		for _, o := range r.Omitted {
+			if o.Count <= 0 {
+				continue
+			}
+			if _, seen := totals[o.Reason]; !seen && o.Reason != OmissionSuppressed && o.Reason != OmissionAccepted {
+				unknown = append(unknown, o.Reason)
+			}
+			totals[o.Reason] += o.Count
+		}
+	}
+	var out []Omission
+	for _, reason := range append([]string{OmissionSuppressed, OmissionAccepted}, unknown...) {
+		if n := totals[reason]; n > 0 {
+			out = append(out, Omission{Reason: reason, Count: n})
+		}
+	}
+	return out
 }
 
 // foldExamined sums a concern's denominators, and refuses to when the sum would
@@ -264,6 +304,9 @@ func concernRows(envs []*envelope, names []string) map[Concern][]concernRow {
 				FindingsCount: s.FindingsCount,
 				ErrorsCount:   s.ErrorsCount,
 				WarningsCount: s.WarningsCount,
+				Errors:        s.Errors,
+				Warnings:      s.Warnings,
+				Omitted:       s.Omitted,
 			})
 		}
 	}

@@ -19,7 +19,7 @@ import (
 // 1.1.0 is the first version this repository can prove describes what it
 // ships. 1.0.0 named several different shapes over its life and no consumer
 // should treat it as identifying any one of them.
-const SchemaVersion = "1.9.0"
+const SchemaVersion = "1.10.0"
 
 type Severity string
 
@@ -234,6 +234,17 @@ type Finding struct {
 	Confidence           string   `json:"confidence,omitempty"`
 	WeaknessIDs          []string `json:"weaknessIds,omitempty"`
 	ClassificationSource string   `json:"classificationSource,omitempty"`
+	// Package, InstalledVersion and FixedVersion identify a dependency
+	// finding — a vulnerability in a resolved package — as fields, so a
+	// reader does not have to parse them back out of Message. License names
+	// the licence a licence finding is about. Each is what the scanner
+	// reported and is absent when it reported nothing; an absent
+	// FixedVersion means no fixed version was named, which Message says in
+	// words.
+	Package          string `json:"package,omitempty"`
+	InstalledVersion string `json:"installedVersion,omitempty"`
+	FixedVersion     string `json:"fixedVersion,omitempty"`
+	License          string `json:"license,omitempty"`
 }
 
 // TestCounts is the executed-test accounting for one suite.
@@ -349,7 +360,48 @@ type SourceStatus struct {
 	FindingsCount int      `json:"findingsCount"`
 	ErrorsCount   int      `json:"errorsCount"`
 	WarningsCount int      `json:"warningsCount"`
+	// Errors and Warnings are this row's own texts, the ones its counts
+	// count, when its producer attributed them. A module that fuses several
+	// tools concatenates every tool's texts into the envelope's errors[] and
+	// warnings[], where nothing says which tool raised which; this is where
+	// it says. Absent when the producer did not attribute them, which is not
+	// the same claim as none: the counts beside them still say how many.
+	Errors   []string `json:"errors,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+	// Omitted is what this tool found and left out of FindingsCount, by
+	// reason. A count of zero findings is the same number whether nothing
+	// was found or everything found was suppressed, and the second is a
+	// different answer to the question a report asks. The warning that
+	// discloses each omission stays in Warnings; this is the same fact as a
+	// number. Absent when the tool omitted nothing it could count.
+	Omitted []Omission `json:"omitted,omitempty"`
 }
+
+// Omission is a number of findings a tool found and left out of its count,
+// and why.
+//
+// Reason is one of:
+//
+//   - "suppressed": removed by a suppression in the scanned repository — an
+//     inline comment such as nosemgrep or gitleaks:allow, or the tool's own
+//     ignore or configuration file. The repository decided.
+//   - "accepted": removed by an acceptance passed to cicd, such as an
+//     accepted vulnerability or a licence allowed by name. The pipeline's
+//     caller decided.
+//
+// The split is the one a producer can always make. Which kind of suppression
+// it was, and where it sits, is in the row's warning.
+type Omission struct {
+	Reason string `json:"reason"`
+	Count  int    `json:"count"`
+}
+
+const (
+	// OmissionSuppressed: removed by a suppression in the scanned repository.
+	OmissionSuppressed = "suppressed"
+	// OmissionAccepted: removed by an acceptance passed to cicd.
+	OmissionAccepted = "accepted"
+)
 
 // RuleSet is the second denominator a finding count needs: Examined says what
 // the tool read, RuleSet says what it read it with.

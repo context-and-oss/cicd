@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -43,12 +44,15 @@ func TestBuildCombinedSources(t *testing.T) {
 		t.Fatalf("Sources length = %d, want %d — every input envelope must appear", len(combined.Sources), len(envs))
 	}
 	want := []SourceStatus{
-		{ModuleName: "quality", Stage: "domain", Tool: "eslint", Passed: true, FindingsCount: 2, WarningsCount: 1},
-		{ModuleName: "security", Stage: "domain", Tool: "trivy", Passed: false, FindingsCount: 5, ErrorsCount: 1},
+		// The row IS the envelope, so the envelope's own texts are the row's.
+		{ModuleName: "quality", Stage: "domain", Tool: "eslint", Passed: true, FindingsCount: 2, WarningsCount: 1,
+			Warnings: []string{"quality: NO LANGUAGE DETECTED in ./docs"}},
+		{ModuleName: "security", Stage: "domain", Tool: "trivy", Passed: false, FindingsCount: 5, ErrorsCount: 1,
+			Errors: []string{"trivy: report contains no scan results"}},
 		{ModuleName: "cross-cutting/intent", Stage: "cross-cutting", Passed: true},
 	}
 	for i, w := range want {
-		if combined.Sources[i] != w {
+		if !reflect.DeepEqual(combined.Sources[i], w) {
 			t.Errorf("Sources[%d] = %+v, want %+v", i, combined.Sources[i], w)
 		}
 	}
@@ -146,7 +150,7 @@ func TestBuildCombinedSynthesisesWhenNoSourcesDeclared(t *testing.T) {
 	}
 	combined := buildCombined("cross-cutting/evidence", "cross-cutting", repoContext{}, envs, time.Now())
 	want := SourceStatus{ModuleName: "risk", Stage: "cross-cutting", Tool: "risk", Passed: true, FindingsCount: 3}
-	if len(combined.Sources) != 1 || combined.Sources[0] != want {
+	if len(combined.Sources) != 1 || !reflect.DeepEqual(combined.Sources[0], want) {
 		t.Fatalf("Sources = %+v, want exactly [%+v]", combined.Sources, want)
 	}
 }

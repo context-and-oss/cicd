@@ -163,6 +163,14 @@ JavaScript scans use this path, including custom rules and compatibility reruns.
   answer several concerns under one envelope, so the run or the row is the only
   place the answer can live. See
   [specs/every-finding-names-its-concern.md](../../specs/every-finding-names-its-concern.md).
+- Each tool's row says what it left out of its count, as `omitted`: the
+  suppressed results in its own SARIF (Opengrep, the Roslyn analyzers, zizmor,
+  the taint scan and the secrets scanner keep them, marked as accepted
+  suppressions) and the vulnerabilities or licences the caller accepted. The
+  row also carries its own warning and error texts. Vulnerability findings
+  name their `package`, `installedVersion` and `fixedVersion`, and licence
+  findings their `package` and `license`, as fields beside the message. See
+  [specs/say-what-each-tool-left-out.md](../../specs/say-what-each-tool-left-out.md).
 - Known categories are `security`, `correctness`, `maintainability`, `style`
   and `unknown`. Missing or unsupported metadata leaves the field absent
   (unknown); category is never guessed from rule names or severity.

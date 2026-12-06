@@ -57,8 +57,8 @@ prove an adopted pipeline ran successfully or produced fresh evidence.
 ## Amendment: findings by concern
 
 The evidence directory's `concerns/` files are part of the contract:
-`concerns/index.json` and `concerns/<concern>.json`, versioned `concerns/1.0`,
-each carrying that concern's verdict, its findings, the scanned commit and the
+`concerns/index.json` and `concerns/<concern>.json`, versioned `concerns/<major>.<minor>`
+(a minor version only adds optional fields), each carrying that concern's verdict, its findings, the scanned commit and the
 run. The reusable workflows also upload `concerns/` as an artifact of its own
 and declare it as the `concerns-artifact` output: `precommit-concerns`,
 `commit-concerns`, `commit-concerns-<app-id>` and `dast-concerns-<mode>`. The

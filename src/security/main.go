@@ -185,7 +185,8 @@ func (m *Security) ScanSource(
 			Examined:   sast.Examined,
 			Rules:      sast.Rules,
 			Err:        err1,
-			Warnings:   len(sastWarnings),
+			Warnings:   sastWarnings,
+			Omitted:    sarifOmissions(sast.SARIF),
 			Concern:    ConcernSAST,
 		},
 	}
@@ -199,7 +200,8 @@ func (m *Security) ScanSource(
 			Examined:   roslyn.Examined,
 			Rules:      roslyn.Rules,
 			Err:        roslyn.Err,
-			Warnings:   len(roslyn.Warnings),
+			Warnings:   roslyn.Warnings,
+			Omitted:    sarifOmissions(roslyn.SARIF),
 			Skipped:    roslyn.Skipped,
 			Concern:    ConcernSAST,
 		})
@@ -214,7 +216,8 @@ func (m *Security) ScanSource(
 			Examined:   zizmor.Examined,
 			Rules:      zizmor.Rules,
 			Err:        zizmor.Err,
-			Warnings:   len(zizmor.Warnings),
+			Warnings:   zizmor.Warnings,
+			Omitted:    sarifOmissions(zizmor.SARIF),
 			Concern:    ConcernSAST,
 		})
 	}
@@ -226,7 +229,8 @@ func (m *Security) ScanSource(
 			BySeverity: bySeverityFromFindings(findingsSecrets),
 			Examined:   secretsScan.Examined,
 			Err:        err2,
-			Warnings:   len(secretsScan.Warnings),
+			Warnings:   secretsScan.Warnings,
+			Omitted:    sarifOmissions(sarifSecrets),
 			Concern:    ConcernSecrets,
 		},
 	)
@@ -239,7 +243,8 @@ func (m *Security) ScanSource(
 				BySeverity: vuln.BySeverity,
 				Examined:   vuln.Examined,
 				Err:        err3,
-				Warnings:   len(vuln.Warnings),
+				Warnings:   vuln.Warnings,
+				Omitted:    omissions(0, vuln.Accepted),
 				Skipped:    vuln.Skipped,
 				Concern:    ConcernSCA,
 			},
@@ -645,10 +650,13 @@ func (m *Security) ScanLicenses(
 				Name:       "trivy-license",
 				BySeverity: res.BySeverity,
 				Err:        licenseErr,
-				Warnings:   len(warnings),
-				Skipped:    skipped,
-				Examined:   &Examined{Unit: "licence declarations", Count: res.Scanned},
-				Concern:    ConcernLicenses,
+				Warnings:   warnings,
+				// A licence a named allowance covered would have been a
+				// finding; the caller accepted it.
+				Omitted:  omissions(0, res.AllowedByName),
+				Skipped:  skipped,
+				Examined: &Examined{Unit: "licence declarations", Count: res.Scanned},
+				Concern:  ConcernLicenses,
 			},
 		),
 		// genericReport, not cyclonedxReport. The schema reserves this slot for
@@ -785,7 +793,8 @@ func (m *Security) ScanTaint(
 			Examined:   res.Examined,
 			Rules:      res.Rules,
 			Err:        rowErr,
-			Warnings:   len(res.Warnings),
+			Warnings:   res.Warnings,
+			Omitted:    sarifOmissions(res.SARIF),
 			Concern:    ConcernSAST,
 		}),
 		// The envelope declares SAST and its findings inherit that; the run
@@ -894,7 +903,8 @@ func (m *Security) ScanImage(
 				BySeverity: vuln.BySeverity,
 				Examined:   vuln.Examined,
 				Err:        err2,
-				Warnings:   len(vuln.Warnings),
+				Warnings:   vuln.Warnings,
+				Omitted:    omissions(0, vuln.Accepted),
 				Concern:    ConcernSCA,
 			},
 		),

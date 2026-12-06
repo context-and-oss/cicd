@@ -221,7 +221,7 @@ func TestUnusableEvidenceIsFiledUnderTheLegsConcerns(t *testing.T) {
 		if row.Concern != concerns[i] {
 			t.Errorf("row %d answers %q, want %q", i, row.Concern, concerns[i])
 		}
-		if row.Passed || row.Outcome != OutcomeError || row.ErrorsCount != 1 {
+		if row.Passed || row.Outcome != OutcomeError || row.ErrorsCount != 1 || !reflect.DeepEqual(row.Errors, fused.Errors) {
 			t.Errorf("row %d = %+v, want a failed ERROR row carrying the one error", i, row)
 		}
 		if row.Tool != "source security" || row.ModuleName != "stage-2" || row.Stage != "stage-2" {
