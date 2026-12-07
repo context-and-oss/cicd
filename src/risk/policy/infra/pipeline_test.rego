@@ -74,11 +74,20 @@ test_pr_trigger_no_prt_passes if {
 # ── PIPE-003 ──────────────────────────────────────────────────────────────────
 
 test_unpinned_action_fires if {
-	findings := pipeline.violation with input as gha_workflow({"build": simple_job([
-		{"uses": "actions/checkout@v4"},
-	])})
+	every uses in ["actions/checkout@v4", "actions/checkout@main"] {
+		pipe_003_denies(uses)
+	}
+}
+
+pipe_003_denies(uses) if {
+	workflow := gha_workflow({"build": simple_job([{"uses": uses}])})
+	findings := pipeline.violation with input as workflow
 	some f in findings
 	f.id == "PIPE-003"
+	f.severity == "medium"
+	f.resource == uses
+	denials := pipeline.deny with input as workflow
+	f.msg in denials
 }
 
 test_sha_pinned_action_passes if {
@@ -93,6 +102,31 @@ test_local_action_not_flagged if {
 		{"uses": "./.github/actions/my-action"},
 	])})
 	count([f | f := findings[_]; f.id == "PIPE-003"]) == 0
+}
+
+test_same_repository_action_is_pinned if {
+	every uses in ["$/.github/actions/install-git-cliff", "$/Tools_1.2/nested-action", "$/action"] {
+		denials := pipeline.deny with input as gha_workflow({"build": simple_job([{"uses": uses}])})
+		count(denials) == 0
+	}
+}
+
+test_invalid_same_repository_action_fires if {
+	every uses in [
+		"$/",
+		"$//actions/example",
+		"$/actions/example/",
+		"$/actions/./example",
+		"$/actions/../example",
+		"$/actions/.../example",
+		"$/actions/example@main",
+		"$/actions/example@11bd71901bbe5b1630ceea73d27597364c9af683",
+		"$/actions/${{ inputs.action }}",
+		"$/actions/example name",
+		"$/actions/example\n",
+	] {
+		pipe_003_denies(uses)
+	}
 }
 
 test_run_step_not_flagged if {
