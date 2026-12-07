@@ -29,9 +29,9 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/scripts/ci/prepare-dogfood-storage.sh"
 
       - name: Install Dagger CLI
-        uses: $/.github/actions/install-dagger
-        with:
-          version: ${{ env.DAGGER_VERSION }}
+        env:
+          VERSION: ${{ env.DAGGER_VERSION }}
+        run: bash "$GITHUB_WORKSPACE/.github/actions/install-dagger/verified-install.sh"
 
       - name: dagger develop (generate internal SDK)
         run: bash "$GITHUB_WORKSPACE/scripts/ci/dagger-develop.sh" src/composites/commit

@@ -843,8 +843,9 @@ def check_workflow_actions_trusted(inv: Inventory) -> list[str]:
     So the owner is checked here rather than trusted to fail loudly later.
     Trusted owners come from the manifest; anything else needs an explicit
     third_party_allowed entry with a reason, which forces whoever adds one to
-    confirm the policy actually permits it. Workspace-local (`./...`) and
-    self-repository (`$/...`) references need no external owner declaration.
+    confirm the policy actually permits it. Local actions (`./...`) and
+    same-repository reusable workflows are always permitted by GitHub and need
+    no declaration.
     """
     problems: list[str] = []
     allowed = {name for name, _reason in inv.workflow_third_party_actions}
@@ -859,7 +860,7 @@ def check_workflow_actions_trusted(inv: Inventory) -> list[str]:
             if not (stripped.startswith("uses:") or stripped.startswith("- uses:")):
                 continue
             ref = stripped.split("uses:", 1)[1].split("#", 1)[0].strip()
-            if not ref or ref.startswith(("./", "$/", "docker://")):
+            if not ref or ref.startswith("./") or ref.startswith("docker://"):
                 continue
             owner, _, rest = ref.partition("/")
             if not rest:

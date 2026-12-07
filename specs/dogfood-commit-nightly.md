@@ -11,5 +11,7 @@ verdict. A failed gate or missing verdict fails the nightly run, not the PR or
 release checks. Manual dispatch lets a maintainer check the workflow without
 waiting for the next scheduled run.
 
-Use the self-repository action reference for the nightly installer because it
-binds the action to the same commit as the workflow, not the runner workspace.
+Run the checked-in installer script directly because the nightly audit already
+checks out the workflow commit. The installer action calls the same script and
+keeps the existing download and version checks. This avoids disagreement
+between tools about the pinning of same-repository action references.
