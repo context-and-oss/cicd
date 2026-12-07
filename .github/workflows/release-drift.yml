@@ -61,7 +61,7 @@ jobs:
       # can fail the run at startup under a restrictive Actions policy — see
       # .github/actions/install-git-cliff/action.yml.
       - name: Install git-cliff
-        uses: ./.github/actions/install-git-cliff
+        uses: $/.github/actions/install-git-cliff
 
       - name: Check release drift
         env:
