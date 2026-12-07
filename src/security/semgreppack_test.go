@@ -433,10 +433,11 @@ func TestSemgrepScriptStagesBeforeItScans(t *testing.T) {
 	}
 	truncate := at(": > " + semgrepPackErrPath)
 	refuseExisting := at(`already exists in the scan image`)
+	adapt := at(`--output "$d/${f##*/}" --mutable-action-tag`)
 	stage := at(`cp "` + semgrepPackSrc + `/$f" "$d/"`)
 	guard := at("if [ -s " + semgrepPackErrPath + " ]; then\n  echo 2 > /tmp/semgrep.exit")
 	scan := at("opengrep scan ")
-	if truncate > refuseExisting || refuseExisting > stage || stage > guard || guard > scan {
+	if truncate > refuseExisting || refuseExisting > adapt || adapt > stage || stage > guard || guard > scan {
 		t.Fatalf("staging steps out of order:\n%s", semgrepScript)
 	}
 	if strings.Contains(semgrepScript, "set -e") {

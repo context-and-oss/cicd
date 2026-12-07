@@ -7,6 +7,8 @@ import (
 )
 
 const (
+	semgrepMutableTagSource  = "yaml/github-actions/security/github-actions-mutable-action-tag.yaml"
+	semgrepMutableTagWarning = "opengrep: RULE COMPATIBILITY — pinned github-actions-mutable-action-tag recognizes literal same-repository $/ action paths, which GitHub resolves at the running workflow or action commit."
 	semgrepGHACurlPipeRuleID = "yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell"
 	semgrepGHAFallbackRuleID = "cicd.yaml.github-actions.security.gha-curl-pipe-shell"
 	semgrepGHAFallbackPath   = "/" + semgrepCicdRuleDir + "/gha-curl-pipe-shell.yml"
