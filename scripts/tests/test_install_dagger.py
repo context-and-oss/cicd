@@ -1,8 +1,8 @@
-"""Tests for .github/actions/install-dagger and its inline copies.
+"""Tests for the checked-in Dagger installer and its inline copies.
 
-Two claims. The reusable workflows cannot `uses:` a local action, so each
-carries the action's step body inline, and the first test refuses the drift
-between them. The second drives the body itself, with a fake `curl` serving a
+Two claims. The reusable workflows cannot load the caller's local installer,
+so each carries the script inline and the first test refuses drift between
+copies. The second drives the script itself, with a fake `curl` serving a
 release directory on disk, so a tampered tarball, a checksums.txt that omits
 the asset, and a binary of the wrong version are each proven to fail the step
 rather than to install something.
@@ -22,6 +22,7 @@ import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 ACTION = REPO_ROOT / ".github" / "actions" / "install-dagger" / "action.yml"
+SCRIPT = ACTION.with_name("verified-install.sh")
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 INLINE_COPIES = ["commit.yml", "precommit.yml", "dast.yml", "commit-monorepo.yml"]
 VERSION = "0.20.8"
@@ -56,7 +57,7 @@ echo "dagger v%s (image://registry.dagger.io/engine:v%s) linux/amd64"
 
 
 def action_body() -> str:
-    return yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"][0]["run"]
+    return SCRIPT.read_text(encoding="utf-8").split("\n", 1)[1]  # Omit shebang.
 
 
 ADO_TEMPLATES = sorted((REPO_ROOT / "templates" / "azure-devops").rglob("*.yml"))
@@ -108,6 +109,11 @@ class InlineCopiesTests(unittest.TestCase):
                     self.assertEqual(step.get("uses"), "./.github/actions/install-dagger")
                     self.assertEqual(step.get("with", {}).get("version"), "${{ env.DAGGER_VERSION }}")
 
+    def test_nightly_commit_calls_the_same_installer_script(self):
+        step, = install_steps(WORKFLOWS / "dogfood-commit.yml")
+        self.assertEqual(step["run"], 'bash "$GITHUB_WORKSPACE/.github/actions/install-dagger/verified-install.sh"')
+        self.assertEqual(step["env"], {"VERSION": "${{ env.DAGGER_VERSION }}"})
+
     def test_every_dagger_version_across_the_workflows_is_identical(self):
         versions = {}
         for workflow in sorted(WORKFLOWS.glob("*.yml")):
@@ -126,6 +132,7 @@ class InlineCopiesTests(unittest.TestCase):
         step = doc["runs"]["steps"][0]
         self.assertNotRegex(step["run"], r"\d+\.\d+\.\d+")
         self.assertEqual(step["env"], {"VERSION": "${{ inputs.version }}"})
+        self.assertEqual(step["run"], 'bash "$GITHUB_ACTION_PATH/verified-install.sh"')
 
 
 class StepBodyTests(unittest.TestCase):

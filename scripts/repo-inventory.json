@@ -388,6 +388,7 @@
     "internal_workflows": [
       ".github/workflows/cd.yml",
       ".github/workflows/ci.yml",
+      ".github/workflows/dogfood-commit.yml",
       ".github/workflows/dogfood-precommit.yml",
       ".github/workflows/release-drift.yml",
       ".github/workflows/release.yml"
