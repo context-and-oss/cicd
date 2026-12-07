@@ -67,10 +67,18 @@ violation contains finding if {
 	}
 }
 
-# PIPE-003: Action not pinned to a full commit SHA — supply chain risk.
+# PIPE-003: Action not pinned to a commit — supply chain risk.
 # GitHub Actions SHA pinning uses a 40-char hex commit hash, e.g. actions/checkout@11bd71...
 sha_pinned(uses) if {
+	not startswith(uses, "$/")
 	regex.match(`^[^@]+@[0-9a-f]{40}$`, uses)
+}
+
+# GitHub resolves $/ actions at the workflow commit. Match the same literal
+# path components as the mutable-action-tag adapter in semgrep_gha.py.
+same_repository_pinned(uses) if {
+	component := `[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*`
+	regex.match(sprintf(`\A\$/(?:%s/)*%s\z`, [component, component]), uses)
 }
 
 violation contains finding if {
@@ -81,6 +89,7 @@ violation contains finding if {
 	is_string(step.uses)
 	not startswith(step.uses, "./")
 	not sha_pinned(step.uses)
+	not same_repository_pinned(step.uses)
 	finding := {
 		"msg": sprintf("PIPE-003: Action %q is not pinned to a commit SHA", [step.uses]),
 		"id": "PIPE-003",

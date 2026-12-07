@@ -1,10 +1,7 @@
-"""Adapt the pinned workflow rule inside the scan container, never vendor it.
-
-Only the Bash metavariable matcher changes. YAML structural matching and all
-upstream metadata come from the runtime checkout under its own licence.
-"""
+"""Adapt pinned workflow rules inside the scan container, never vendor them."""
 import argparse
 import copy
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -26,6 +23,28 @@ MODIFIED_NOTICE = (
     "parser-safe regex; the finding identity and explanation are changed. "
     "The upstream rule remains under its own licence, not Apache-2.0."
 )
+
+
+MUTABLE_TAG_PATH = "yaml/github-actions/security/github-actions-mutable-action-tag.yaml"
+MUTABLE_TAG_SHA256 = "62388a265c3474244b68158523916164660719185c3c50129665ab2a548f0d33"
+# Recognize only literal path components, with no ref, traversal or expression.
+PATH_COMPONENT = r"[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*"
+SELF_ACTION_REGEX = rf"\A\$/(?:{PATH_COMPONENT}/)*{PATH_COMPONENT}\z"
+MUTABLE_TAG_NOTICE = (
+    "Modified by cicd: the mutable-ref matcher recognizes literal same-repository "
+    "$/ action paths; the upstream rule remains under its own licence, not Apache-2.0."
+)
+
+
+def adapt_mutable_tag(raw):
+    # The digest binds the matcher position and every upstream selector to the
+    # reviewed source. A pin bump with a changed rule requires another review.
+    if hashlib.sha256(raw.encode("utf-8")).hexdigest() != MUTABLE_TAG_SHA256:
+        raise ValueError("unexpected pinned mutable-action-tag rule")
+    document = read_document(raw)
+    matcher = document["rules"][0]["patterns"][2]["metavariable-pattern"]
+    matcher["patterns"].append({"pattern-not-regex": SELF_ACTION_REGEX})
+    return document
 
 
 def adapt(document):
@@ -77,19 +96,20 @@ def read_document(raw):
         return yaml.safe_load(raw)
 
 
-def generate(upstream, output):
+def generate(upstream, output, mutable_tag=False):
     # A failed regeneration must never leave a formerly valid config usable.
     output.unlink(missing_ok=True)
-    raw = (upstream / SOURCE_PATH).read_text(encoding="utf-8")
+    source_path = MUTABLE_TAG_PATH if mutable_tag else SOURCE_PATH
+    raw = (upstream / source_path).read_bytes().decode("utf-8")
     licence = (upstream / "LICENSE").read_text(encoding="utf-8")
     if "Semgrep Rules License v1.0" not in licence:
         raise ValueError("pinned upstream licence must be reviewed")
     notice_path = upstream / "NOTICE"
     notice = notice_path.read_text(encoding="utf-8") if notice_path.exists() else ""
-    adapted = adapt(read_document(raw))
+    adapted = adapt_mutable_tag(raw) if mutable_tag else adapt(read_document(raw))
     # Retain the COMPLETE original text, including inline comments and notices,
     # in the runtime copy. Parsing/dumping alone would silently drop comments.
-    sections = [MODIFIED_NOTICE, "Upstream LICENSE:\n" + licence]
+    sections = [MUTABLE_TAG_NOTICE if mutable_tag else MODIFIED_NOTICE, "Upstream LICENSE:\n" + licence]
     if notice:
         sections.append("Upstream NOTICE:\n" + notice)
     sections.append("Unmodified upstream source (retained for notices):\n" + raw)
@@ -102,9 +122,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--upstream", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--mutable-action-tag", action="store_true")
     args = parser.parse_args()
     try:
-        generate(args.upstream, args.output)
+        generate(args.upstream, args.output, args.mutable_action_tag)
     except Exception:
         # Neither malformed config text nor exception messages need to escape
         # into the scan evidence. Source/adapter failure must fail closed.

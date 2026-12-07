@@ -64,6 +64,12 @@ Inside the scan container the adapter reads the workflow rule from the pinned
 and replaces only its Bash metavariable matcher with cicd's compatibility regex.
 The finding identifier and first-party explanation remain stable.
 
+For the pinned `github-actions-mutable-action-tag` rule, the same adapter adds
+recognition of literal [same-repository `$/` action paths](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsuses).
+It checks the reviewed upstream rule digest before adding the matcher; the
+original identity, metadata, severity, and pack membership are unchanged.
+Live and custom copies of this rule are not adapted.
+
 The generated rule remains under the upstream Semgrep Rules License v1.0,
 **not** Apache-2.0. Its runtime copy prominently identifies the modifications
 and retains the complete original source text, LICENSE and any root NOTICE as
