@@ -83,7 +83,7 @@ permissions:
 
 jobs:
   precommit:
-    uses: context-and-oss/cicd/.github/workflows/precommit.yml@v6.5.1
+    uses: context-and-oss/cicd/.github/workflows/precommit.yml@v6.5.2
 ```
 
 ### Set up branch and main builds
@@ -140,7 +140,7 @@ permissions:
 
 jobs:
   commit:
-    uses: context-and-oss/cicd/.github/workflows/commit.yml@v6.5.1
+    uses: context-and-oss/cicd/.github/workflows/commit.yml@v6.5.2
     with:
       artifact: none
 ```
@@ -243,7 +243,7 @@ resources:
       type: github
       name: context-and-oss/cicd
       endpoint: github-shared-pipelines
-      ref: refs/tags/v6.5.1
+      ref: refs/tags/v6.5.2
 
 extends:
   template: templates/azure-devops/shared/precommit.yml@cicdTemplates
@@ -264,7 +264,7 @@ resources:
       type: github
       name: context-and-oss/cicd
       endpoint: github-shared-pipelines
-      ref: refs/tags/v6.5.1
+      ref: refs/tags/v6.5.2
 
 extends:
   template: templates/azure-devops/shared/commit.yml@cicdTemplates
@@ -312,7 +312,7 @@ first. These prerequisites apply to both local examples.
 ```bash
 audit=$(mktemp -d) &&
 echo "Evidence directory: $audit" &&
-dagger -m github.com/context-and-oss/cicd/src/composites/precommit@v6.5.1 call run \
+dagger -m github.com/context-and-oss/cicd/src/composites/precommit@v6.5.2 call run \
   --src . \
   --fail-on HIGH \
   --commit-sha "$(git rev-parse HEAD)" \
@@ -338,7 +338,7 @@ You own publishing and deployment.
 ```bash
 audit=$(mktemp -d) &&
 echo "Evidence directory: $audit" &&
-dagger -m github.com/context-and-oss/cicd/src/composites/commit@v6.5.1 call run \
+dagger -m github.com/context-and-oss/cicd/src/composites/commit@v6.5.2 call run \
   --src . \
   --artifact container \
   --fail-on HIGH \
