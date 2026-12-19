@@ -76,7 +76,9 @@ try:
 except Exception as e:  # noqa: BLE001
     print(f"parse error: {e}", file=sys.stderr)
     sys.exit(1)
-sys.exit(0 if eval(os.environ["EXPR"], {"d": d, "re": re}) else 1)  # noqa: S307
+# json is in scope so an assertion can read a second bundle file beside d
+# (the concern files, against the combined list).
+sys.exit(0 if eval(os.environ["EXPR"], {"d": d, "re": re, "json": json}) else 1)  # noqa: S307
 PY
   }; then
     echo "  ✓ ${label}"
@@ -177,6 +179,21 @@ assert_source_gate() {
     'any("NOT REQUIRED" in x for x in (d.get("warnings") or []))' || rc=1
   jassert "intent did not gate the commit stage" "$combined" \
     'not any(f.get("tool")=="intent-gate" for f in (d.get("findings") or []))' || rc=1
+
+  # Every listed finding names the concern it answers. The envelopes behind
+  # this file each answer several concerns, so a finding is filed only by what
+  # its producer declared, and one that arrives with no concern is a producer
+  # that stopped declaring. It would still be counted and listed, which is why
+  # nothing else here would notice.
+  jassert "every finding names its concern" "$combined" \
+    'all(f.get("concern") for f in (d.get("findings") or []))' || rc=1
+
+  # Each concern file lists its own findings, and together they are the merged
+  # list. On a fixture run the combined list is under its cap, so the counts
+  # must match exactly; a finding missing from every concern file, or listed in
+  # two, breaks the equality.
+  jassert "concern files list every finding once" "$combined" \
+    "len(d.get('findings') or []) == sum(len(json.load(open('${dir}/' + e['file'])).get('findings') or []) for e in json.load(open('${dir}/concerns/index.json'))['concerns'])" || rc=1
 
   # The aggregate envelope must be a well-formed, gated result.
   jassert "combined-evidence schema" "$combined" \

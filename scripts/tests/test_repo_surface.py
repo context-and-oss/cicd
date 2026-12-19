@@ -954,6 +954,30 @@ class WorkflowActionTrustTests(FixtureTestCase):
         self.fx.append(".github/workflows/commit.yml", "      - uses: ./.github/actions/install-git-cliff\n")
         self.assertEqual([], check_workflow_actions_trusted(self.fx.load()))
 
+    def test_workflow_commit_action_requires_a_literal_path_and_manifest(self) -> None:
+        workflow = ".github/workflows/commit.yml"
+        original = self.fx.read(workflow)
+        manifest = self.fx.write(
+            ".github/actions/setup/action.yml", "name: Setup\nruns: {using: composite, steps: []}\n"
+        )
+        self.fx.inventory["active_surfaces"]["local_actions"] = [
+            ".github/actions/setup/action.yml", ".github/actions/missing/action.yml",
+        ]
+        self.fx.write(".github/actions/undeclared/action.yml", manifest.read_text())
+        ref = "$/.github/actions/setup"
+        self.fx.append(workflow, f"      - uses: {ref} # from the workflow commit\n")
+        self.assertEqual([], check_workflow_actions_trusted(self.fx.load()))
+
+        for invalid in (
+            "$/", f"{ref}@main", f"{ref}/", f"{ref}#extra",
+            "$/.github/actions/../actions/setup", "$/.github/actions/${{ inputs.action }}",
+            "$/.github/workflows/setup.yml", "$/.github/actions/missing",
+            "$/.github/actions/undeclared",
+        ):
+            with self.subTest(ref=invalid):
+                self.fx.write(workflow, original + f"      - uses: {invalid}\n")
+                self.assertProblem(check_workflow_actions_trusted(self.fx.load()), workflow, invalid)
+
     def test_commented_usage_example_is_not_read_as_a_step(self) -> None:
         """The reusable workflows document their own call site in a comment.
         Reading that as a step would flag this repository's own name."""
@@ -2300,6 +2324,14 @@ class ShippedInventoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.inv = load_inventory()
+
+    def test_release_drift_installs_git_cliff_from_the_workflow_commit(self) -> None:
+        workflow = (self.inv.root / ".github/workflows/release-drift.yml").read_text()
+        self.assertRegex(
+            workflow,
+            r"(?m)^      - name: Install git-cliff\n"
+            r"        uses: \$/\.github/actions/install-git-cliff$",
+        )
 
     def test_declares_the_nugetfeed_copies_as_synced(self) -> None:
         """The one group that exists today, asserted so deleting it is deliberate.

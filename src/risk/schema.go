@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const SchemaVersion = "1.8.0"
+const SchemaVersion = "1.11.0"
 
 type Severity string
 

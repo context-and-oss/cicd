@@ -82,7 +82,7 @@ dagger -m ./src/stage-2 call run \
 ## Key files
 
 - `main.go` — `Run()`: the dag calls, the bounded `Sync` loop and the write
-- `stage2plan.go` — `byoTestRequested()`, `validateStage2Inputs()`, `stage2Legs()` (each evidence file paired with the name it is recorded under, so files and names cannot drift apart) and `unusableEvidence()` (untagged, unit-tested)
+- `stage2plan.go` — `byoTestRequested()`, `validateStage2Inputs()`, `stage2Legs()` (each evidence file paired with the name it is recorded under and the concerns its leg is called to answer, so files, names and concerns cannot drift apart) and `unusableEvidence()`, which files a leg that produced no evidence as ERROR under those concerns so none of them reads as a question the pipeline never asked (untagged, unit-tested)
 - `concurrency.go` — generated copy of `src/internal/concurrency/concurrency.go`
 - `schema.go` — verbatim copy of `src/internal/evidence/schema.go`
 

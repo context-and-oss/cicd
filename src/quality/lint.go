@@ -396,7 +396,7 @@ func golangciEnvelope(
 		FailOnSeverity:     threshold,
 		FindingsCount:      total,
 		FindingsBySeverity: bySeverity,
-		SARIFReport:        sarifRaw,
+		SARIFReport:        stampSARIFConcern(sarifRaw, ConcernLint),
 		Warnings:           warnings,
 		Errors:             errs,
 	}
@@ -646,7 +646,7 @@ func eslintEnvelope(
 		FailOnSeverity:     threshold,
 		FindingsCount:      total,
 		FindingsBySeverity: bySeverity,
-		SARIFReport:        sarifRaw,
+		SARIFReport:        stampSARIFConcern(sarifRaw, ConcernLint),
 		Warnings:           warnings,
 		Errors:             errs,
 	}
@@ -715,7 +715,7 @@ func runPylint(ctx context.Context, src *dagger.Directory, threshold Severity, r
 		FindingsCount:      total,
 		FindingsBySeverity: bySeverity,
 		Examined:           examined,
-		SARIFReport:        sarifRaw,
+		SARIFReport:        stampSARIFConcern(sarifRaw, ConcernLint),
 		Warnings:           warnings,
 		Errors:             errs,
 	}, len(errs) == 0, nil
@@ -915,7 +915,7 @@ func dotnetFormatEnvelope(
 		FailOnSeverity:     threshold,
 		FindingsCount:      total,
 		FindingsBySeverity: bySeverity,
-		SARIFReport:        sarifRaw,
+		SARIFReport:        stampSARIFConcern(sarifRaw, ConcernLint),
 		Warnings:           warnings,
 		Errors:             errs,
 	}

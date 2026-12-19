@@ -9,6 +9,12 @@ Information-oriented technical facts. For task-oriented recipes see
   "I run X today, what is it in cicd?" lookup, with a replace / feed-in / keep
   verdict per step.
 
+## Evidence
+
+- [Findings by concern](./findings-by-concern.md) — the `concerns/` files and
+  the artifact that carries them, what each field says, how to read a zero, and
+  the commands from a pull request to one concern's findings.
+
 ## Supply chain
 
 - [Runtime tool images](./runtime-images.md) — which container images cicd runs,
@@ -43,7 +49,7 @@ documented in each module's `README.md`.
 | `test` | `src/quality` | evidence `File` | `--src`, exactly one of `--test-cmd` / `--test-legs` (JSON array of legs: `label`, `language`, `cmd`, optional `coveragePath`, `toolchainImage`), `--coverage-path` (optional, `--test-cmd` only), `--baseline` (optional file: prior evidence envelope or bare `{"coverageByLanguage": {...}}`), `--tolerance` (default `1.0`), `--coverage-gate` (`gate`\|`warn`, default `gate`), `--toolchain-image` (optional), `--include` (optional), provenance |
 | `check` (extended) | `src/quality` | evidence `File` | existing params + `--lint-only` (optional bool: skip the test loop) |
 | `scan-archive` | `src/security` | evidence `File` | `--src` (source tree → lockfile SBOM + dependency vulns), `--output-dir` (built artifact → secrets scan), `--archive-gitleaks-config` / `--archive-gitleaks-ignore` (gitleaks policy for that scan, read from `--src`), `--fail-on` (default `HIGH`), provenance |
-| `run` | `src/composites/commit` | audit `Directory` | `--src`, provenance (`--commit-sha`, `--branch`, `--repo-url`), `--artifact` (`container`\|`archive`\|`none`, default `container`), `--fail-on` (default `HIGH`); source-gate passthrough (`--include`, `--sast-rulesets` default `p/security-audit`, `--diff`, coverage knobs, `--test-cmd`/`--test-legs`/`--coverage-path`, `--baseline`, `--tolerance`, `--coverage-gate`, `--toolchain-image`, npm/nuget feeds); container shape (`--dockerfile` default `Dockerfile`, `--platform` default `linux/amd64`); archive shape (`--build-cmd`, `--output-path`, both required for `--artifact archive`); `--verify-secrets` (default `false`, container only); `--teams-webhook`/`--run-url` (optional) |
+| `run` | `src/composites/commit` | audit `Directory` | `--src`, provenance (`--commit-sha`, `--branch`, `--repo-url`), `--artifact` (`container`\|`archive`\|`none`, default `container`), `--fail-on` (default `HIGH`); source-gate passthrough (`--include`, `--sast-rulesets` default `p/security-audit`, `--diff`, coverage knobs, `--test-cmd`/`--test-legs`/`--coverage-path`, `--baseline`, `--tolerance`, `--coverage-gate`, `--toolchain-image`, npm/nuget feeds); container shape (`--dockerfile` default `Dockerfile`, `--platform` default `linux/amd64`); archive shape (`--build-cmd`, `--output-path`, both required for `--artifact archive`); `--verify-secrets` (default `false`, container only); `--teams-webhook`/`--run-url` (optional); run identity `--run-id`/`--run-attempt`/`--head-sha` (optional, recorded in `combined-evidence.json`'s `run` block; `--head-sha` only on a pull request run where it differs from `--commit-sha`) |
 | `run` (extended) | `src/composites/precommit` | audit `Directory` | existing params + the `test`/ratchet params above + `--require-intent` (optional bool, default off — turns on the change-intent gate; `--intent-globs` narrows what counts as an intent artifact) |
 
 ### Evidence envelope fields (coverage/ratchet)
@@ -109,6 +115,7 @@ either of its exit paths, so a tripped or crashed gate still reports
 | Output | Value | Notes |
 |--------|-------|-------|
 | `evidence-artifact` | `commit-evidence-<sha>` / `precommit-evidence-<sha>` | name of the uploaded evidence artifact (`combined-evidence.json`, `findings.sarif`, `sbom.cdx.json`, `comment.md`). 90-day retention — publish elsewhere for anything longer-lived |
+| `concerns-artifact` | `commit-concerns` / `precommit-concerns` | name of the uploaded [findings-by-concern](./findings-by-concern.md) artifact: `concerns/index.json` and one JSON file per concern with its findings and the run. Empty when nothing was uploaded |
 | `passed` | `true` \| `false` | combined verdict; `false` also covers a gate that could not run |
 | `findings-count` | integer | total findings across all gates |
 | `findings-by-severity` | compact JSON object | e.g. `{"HIGH":2,"LOW":5}` |

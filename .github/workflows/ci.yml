@@ -1086,6 +1086,8 @@ jobs:
           assert d['passed'] == True, 'composite gate FAILED -- ' + detail
           assert not errs, 'composite passed its gate but recorded a run error -- ' + detail
           assert lang in langs, 'composite did not detect ' + repr(lang) + ' -- nothing may have run -- ' + detail
+          unfiled = [(f.get('tool'), f.get('rule')) for f in (d.get('findings') or []) if not f.get('concern')]
+          assert not unfiled, 'findings with no concern, so no producer declared which question they answer -- ' + repr(unfiled[:5])
           print('$dir/combined-evidence.json OK: passed=True, languages=' + repr(langs)
                 + ', findingsBySeverity=' + repr(sev))
           " || failed="$failed $dir"

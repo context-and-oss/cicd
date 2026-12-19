@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -235,5 +236,93 @@ func TestNonRunMatrixErroredTestLegFailsTheAggregate(t *testing.T) {
 				t.Errorf("byo %s at --fail-on %s: passed=%v, want %v (outcome %s)", c.name, th, benv.Passed, want, benv.Outcome)
 			}
 		}
+	}
+}
+
+// TestCheckFoldDeclaresLintRunsAsLint: the combined envelope answers three
+// concerns and declares none of its own, so its lint findings can only be
+// filed by the run they sit in. Every run the fold merges says lint — one per
+// language, and every run of a leg that shipped several.
+func TestCheckFoldDeclaresLintRunsAsLint(t *testing.T) {
+	node := legEnvelope("eslint", false, OutcomeFindings)
+	node.SARIFReport = json.RawMessage(`{"version":"2.1.0","runs":[
+	  {"tool":{"driver":{"name":"eslint"}},"automationDetails":{"id":"cicd/eslint/Client"},"results":[]},
+	  {"tool":{"driver":{"name":"eslint"}},"automationDetails":{"id":"cicd/eslint/Admin"},"results":[]}]}`)
+	golang := legEnvelope("golangci-lint", true, OutcomeClean)
+	golang.SARIFReport = json.RawMessage(`{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[]}]}`)
+
+	f := newCheckFold([]string{"node", "go"}, nil)
+	f.addLint("node", node, true, nil)
+	f.addLint("go", golang, true, nil)
+	env := buildCheckEnvelope(f, []string{"node", "go"}, checkRepo(), SeverityHigh, time.Now())
+	if env.Concern != "" {
+		t.Fatalf("the fused envelope declares %q; its concerns are stated per row", env.Concern)
+	}
+
+	var doc struct {
+		Runs []struct {
+			Properties map[string]any `json:"properties"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(env.SARIFReport, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Runs) != 3 {
+		t.Fatalf("got %d runs, want eslint's two and golangci-lint's one", len(doc.Runs))
+	}
+	for i, run := range doc.Runs {
+		if run.Properties[sarifConcernProperty] != string(ConcernLint) {
+			t.Errorf("run %d declares %v, want lint", i, run.Properties[sarifConcernProperty])
+		}
+	}
+}
+
+// TestCheckFoldRowsCarryTheirOwnTexts: the combined envelope prefixes and
+// pools every leg's texts. Each row carries exactly the strings it added to
+// the pool, so a reader can see which language and which step said what, and
+// the row's counts count those strings.
+func TestCheckFoldRowsCarryTheirOwnTexts(t *testing.T) {
+	lint := legEnvelope("eslint", true, OutcomeClean)
+	lint.Warnings = []string{"rule x was skipped"}
+	test := legEnvelope("vitest", false, OutcomeFailed)
+	test.Errors = []string{"2 tests failed"}
+
+	f := newCheckFold([]string{"node", "go"}, nil)
+	f.addLint("node", lint, true, nil)
+	f.addTest("node", test, true, nil)
+	f.addLint("go", nil, false, errors.New("image pull failed"))
+	f.foldCoverage([]string{"node"}, false, 80, 0)
+
+	byKey := map[string]SourceStatus{}
+	for _, r := range f.Sources {
+		byKey[r.Tool+"/"+r.Scope] = r
+	}
+	want := map[string][2][]string{
+		"eslint/node":   {nil, {"lint node: rule x was skipped"}},
+		"vitest/node":   {{"test node: 2 tests failed"}, nil},
+		"lint/go":       {{"lint go: image pull failed"}, nil},
+		"coverage/node": {{byKey["coverage/node"].Errors[0]}, nil},
+	}
+	for key, w := range want {
+		r, ok := byKey[key]
+		if !ok {
+			t.Fatalf("no row %s in %+v", key, f.Sources)
+		}
+		if !reflect.DeepEqual(r.Errors, w[0]) || !reflect.DeepEqual(r.Warnings, w[1]) {
+			t.Errorf("%s texts = %v / %v, want %v / %v", key, r.Errors, r.Warnings, w[0], w[1])
+		}
+		if r.ErrorsCount != len(r.Errors) || r.WarningsCount != len(r.Warnings) {
+			t.Errorf("%s counts %d/%d disagree with its texts %v/%v", key, r.ErrorsCount, r.WarningsCount, r.Errors, r.Warnings)
+		}
+	}
+	// Every string a row carries is one the envelope carries, and the other
+	// way round.
+	var rowErrs, rowWarns []string
+	for _, r := range f.Sources {
+		rowErrs = append(rowErrs, r.Errors...)
+		rowWarns = append(rowWarns, r.Warnings...)
+	}
+	if !reflect.DeepEqual(rowErrs, f.Errs) || !reflect.DeepEqual(rowWarns, f.Warnings) {
+		t.Errorf("rows carry %v / %v, envelope %v / %v", rowErrs, rowWarns, f.Errs, f.Warnings)
 	}
 }

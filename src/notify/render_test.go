@@ -199,3 +199,37 @@ func TestBuildCardAndMarkdownAgreeOnDuration(t *testing.T) {
 		t.Errorf("card is missing %q:\n%s", want, blob)
 	}
 }
+
+// TestCommentNamesTheHeadCommitOnlyWhenItDiffers: on a pull request run the
+// scanned commit is a synthesised merge commit, so the comment names the head
+// commit beside it — but only when the run block states one that differs.
+// Equal, or no run block at all, renders nothing extra.
+func TestCommentNamesTheHeadCommitOnlyWhenItDiffers(t *testing.T) {
+	differs := baseEnv()
+	differs.Run = &RunIdentity{URL: "https://ci.example.test/runs/7", ID: "7", Attempt: 1, HeadSHA: "head999"}
+	equal := baseEnv()
+	equal.Run = &RunIdentity{ID: "7", HeadSHA: equal.Repo.CommitSHA}
+	noRun := baseEnv()
+
+	md := buildMarkdown("precommit", "", differs)
+	if !strings.Contains(md, "| **Head commit** | `head999` |") {
+		t.Errorf("head commit that differs from the scanned commit not shown:\n%s", md)
+	}
+	if !strings.Contains(md, "| **Commit** | `abc123` |") {
+		t.Errorf("the scanned commit must still be shown as the commit:\n%s", md)
+	}
+	for name, env := range map[string]*envelope{"equal": equal, "no run block": noRun} {
+		md := buildMarkdown("precommit", "", env)
+		if strings.Contains(md, "Head commit") {
+			t.Errorf("%s: head commit row rendered:\n%s", name, md)
+		}
+		if strings.Contains(md, "head999") {
+			t.Errorf("%s: unexpected head SHA in comment", name)
+		}
+	}
+	// Nothing extra means exactly that: the comment with an equal head is
+	// byte-identical to the one with no run block.
+	if buildMarkdown("precommit", "", equal) != buildMarkdown("precommit", "", noRun) {
+		t.Error("an equal head commit changed the comment")
+	}
+}

@@ -166,19 +166,11 @@ func parseSarifSeverities(raw json.RawMessage) map[Severity]int {
 // sarifSuppressionWarning discloses accepted source suppressions while keeping
 // them out of the severity counts and gate. The native SARIF remains untouched,
 // so an auditor can still inspect the rule, location and suppression metadata.
+//
+// The count is sarifSuppressedCount, the one the scanner's row carries as its
+// suppressed omission, so the warning and the number cannot disagree.
 func sarifSuppressionWarning(tool string, raw json.RawMessage) string {
-	var doc sarifDoc
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return ""
-	}
-	count := 0
-	for _, run := range doc.Runs {
-		for _, r := range run.Results {
-			if sarifResultIsSuppressed(r) {
-				count++
-			}
-		}
-	}
+	count := sarifSuppressedCount(raw)
 	if count == 0 {
 		return ""
 	}

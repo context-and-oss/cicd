@@ -12,6 +12,7 @@ violation contains finding if {
 		"title": "Container runs as root",
 		"severity": "high",
 		"category": "ops",
+		"classification": "security",
 		"resource": "Dockerfile",
 		"remediation": "Add USER <username> before ENTRYPOINT/CMD to run as a non-root user",
 	}
@@ -39,6 +40,7 @@ violation contains finding if {
 		"title": "Base image not version-pinned",
 		"severity": "medium",
 		"category": "ops",
+		"classification": "security",
 		"resource": sprintf("Dockerfile FROM %s", [image]),
 		"remediation": "Pin to a specific version tag or digest (e.g. golang:1.24-alpine, not golang:latest)",
 	}

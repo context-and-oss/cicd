@@ -79,7 +79,7 @@ source access. Verify the referenced release, or use `-m ./src/security` from a
 separate source checkout's root. Source credentials are separate from package feeds.
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/security@v6.0.1
+dagger -m github.com/context-and-oss/cicd/src/security@v6.5.0
 ```
 
 ## Functions
@@ -110,7 +110,7 @@ and per-source outcomes: `passed` is not a claim of clean or full-scope analysis
 # Basic CI gate; set SHA and REPO_URL first, with Dagger and jq installed
 set -eu
 rm -f ./evidence.json
-dagger -m github.com/context-and-oss/cicd/src/security@v6.0.1 call scan-source \
+dagger -m github.com/context-and-oss/cicd/src/security@v6.5.0 call scan-source \
   --src=. --fail-on=HIGH \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path=./evidence.json || exit 1
@@ -121,7 +121,7 @@ Alternative scoped inspection only; not equivalent to whole-repository coverage:
 
 ```bash
 # Inspect the declared subdirectory and exclusions
-dagger -m github.com/context-and-oss/cicd/src/security@v6.0.1 call scan-source \
+dagger -m github.com/context-and-oss/cicd/src/security@v6.5.0 call scan-source \
   --src=. --path=src/api --exclude=vendor --exclude=generated \
   --fail-on=HIGH \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
@@ -155,6 +155,33 @@ JavaScript scans use this path, including custom rules and compatibility reruns.
 - `concern: sast` declares the scan that produced the match. A custom style
   rule can therefore have concern `sast` and category `style`: concern is not
   proof of security relevance.
+- Every finding this module produces declares its concern, not only SAST
+  matches. Each SARIF run carries `properties.cicdConcern` (`sast` for
+  Opengrep, the Roslyn analyzers, zizmor and the taint scan; `secrets` for the
+  secrets scanner), and the rows the module states outright declare theirs on
+  the row (`sca`, `licenses`, `dast`). The source, archive and image scans each
+  answer several concerns under one envelope, so the run or the row is the only
+  place the answer can live. See
+  [specs/every-finding-names-its-concern.md](../../specs/every-finding-names-its-concern.md).
+- Each tool's row says what it left out of its count, as `omitted`: the
+  suppressed results in its own SARIF (Opengrep, the Roslyn analyzers, zizmor,
+  the taint scan and the secrets scanner keep them, marked as accepted
+  suppressions) and the vulnerabilities or licences the caller accepted. The
+  row also carries its own warning and error texts. Vulnerability findings
+  name their `package`, `installedVersion` and `fixedVersion`, and licence
+  findings their `package` and `license`, as fields beside the message. See
+  [specs/say-what-each-tool-left-out.md](../../specs/say-what-each-tool-left-out.md).
+- Every finding this module produces states whether it is a security finding,
+  as `category`, with the source that decided it. Opengrep's rules state it in
+  their own metadata, and cicd's own rules all say `security`. The Roslyn
+  analyzers state it as the rule category (the leg keeps only `Security`).
+  zizmor states it as its audits' tags, and every finding is classified
+  `security` on zizmor's word, including hygiene audits such as
+  `self-repository`; filter by severity to set those aside. Those are
+  `scanner-metadata`. Secrets, known vulnerabilities, DAST alerts and the taint
+  scan's findings are `security` by what the leg is, from `producer`. Licence
+  findings are not classified. See
+  [specs/say-which-findings-are-security.md](../../specs/say-which-findings-are-security.md).
 - Known categories are `security`, `correctness`, `maintainability`, `style`
   and `unknown`. Missing or unsupported metadata leaves the field absent
   (unknown); category is never guessed from rule names or severity.
@@ -259,7 +286,7 @@ dotnet restore --use-lock-file   # then commit the generated packages.lock.json
 If your packages come from a private feed, the restore needs to reach it:
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/security@v6.0.1 call scan-source \
+dagger -m github.com/context-and-oss/cicd/src/security@v6.5.0 call scan-source \
   --src=. --fail-on=HIGH \
   --nuget-feed-url=$NUGET_FEED_URL --nuget-token=env:NUGET_TOKEN \
   --commit-sha=$SHA --branch=main --repo-url=$REPO_URL \
@@ -287,7 +314,7 @@ chosen policy in repository mode (set provenance variables first):
 ```bash
 set -eu
 rm -f ./license-evidence.json
-dagger -m github.com/context-and-oss/cicd/src/security@v6.0.1 call scan-licenses \
+dagger -m github.com/context-and-oss/cicd/src/security@v6.5.0 call scan-licenses \
   --src=. --license-gate=gate --license-allow=permissive \
   --license-allow=notice --license-allow=unencumbered --fail-on=LOW \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
@@ -324,7 +351,7 @@ merge gate.
 
 ```bash
 # Advisory (default): findings are reported, the step passes unless a run failed
-dagger -m github.com/context-and-oss/cicd/src/security@v6.0.1 call scan-taint \
+dagger -m github.com/context-and-oss/cicd/src/security@v6.5.0 call scan-taint \
   --src=. \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path=./taint-evidence.json || exit 1
@@ -379,7 +406,7 @@ reports. It is wired into no composite; call it directly, on whatever schedule
 your release process needs.
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/security@v6.0.1 call scan-sbom \
+dagger -m github.com/context-and-oss/cicd/src/security@v6.5.0 call scan-sbom \
   --sbom=sbom.cdx.json --fail-on=NONE \
   --commit-sha=$RELEASE_SHA --branch=main --repo-url=$REPO_URL \
   export --path=vuln-current.json
@@ -411,14 +438,14 @@ for target lifecycle, API inputs and scope disclosures.
 
 ```bash
 # Passive baseline inspection (authorized target only)
-dagger -m github.com/context-and-oss/cicd/src/security@v6.0.1 call scan-web \
+dagger -m github.com/context-and-oss/cicd/src/security@v6.5.0 call scan-web \
   --target=https://staging.example.com \
   --mode=baseline --fail-on=HIGH \
   --commit-sha=$SHA --branch=main --repo-url=$REPO_URL \
   export --path=web-evidence.json
 
 # Active full scan (attack payloads — test environments only)
-dagger -m github.com/context-and-oss/cicd/src/security@v6.0.1 call scan-web \
+dagger -m github.com/context-and-oss/cicd/src/security@v6.5.0 call scan-web \
   --target=https://test.example.com \
   --mode=full --fail-on=HIGH \
   --commit-sha=$SHA --branch=main --repo-url=$REPO_URL \

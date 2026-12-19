@@ -20,12 +20,13 @@ func applyFindingMetadata(f *Finding, raw json.RawMessage) {
 	if json.Unmarshal(raw, &m) != nil {
 		return
 	}
-	switch m.Concern {
-	case ConcernSAST, ConcernSCA, ConcernSecrets, ConcernLicenses, ConcernSBOM,
-		ConcernLint, ConcernTests, ConcernCoverage, ConcernIaC, ConcernDAST:
+	if knownConcern(m.Concern) {
 		f.Concern = m.Concern
 	}
-	if m.ClassificationSource != "scanner-metadata" {
+	// Category and the rest are taken only with a named source, because a
+	// category nobody claims is a guess a reader cannot weigh. "producer" is
+	// cicd stating it from what the leg is; see Finding's own comment.
+	if m.ClassificationSource != "scanner-metadata" && m.ClassificationSource != "producer" {
 		return
 	}
 	switch m.Category {

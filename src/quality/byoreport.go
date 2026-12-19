@@ -33,6 +33,8 @@ func byoTestSource(label string, ran, passed bool, counts *TestCounts, errs, war
 		Outcome:       byoTestLegOutcome(ran, passed, errs, counts),
 		ErrorsCount:   len(errs),
 		WarningsCount: len(warnings),
+		Errors:        errs,
+		Warnings:      warnings,
 	}
 	if counts != nil {
 		row.Examined = &Examined{Unit: "tests", Count: counts.Total}
@@ -64,6 +66,8 @@ func byoCoverageSource(ratchet ratchetOutcome, lines *int) SourceStatus {
 		Outcome:       OutcomeClean,
 		ErrorsCount:   len(ratchet.Errors),
 		WarningsCount: len(ratchet.Warnings),
+		Errors:        ratchet.Errors,
+		Warnings:      ratchet.Warnings,
 	}
 	if lines != nil {
 		// The denominator the percentage needs; see coverageSource.

@@ -27,6 +27,7 @@ violation contains finding if {
 		"title": "GitHub Actions workflow missing permissions block",
 		"severity": "medium",
 		"category": "ops",
+		"classification": "security",
 		"resource": "workflow",
 		"remediation": "Add 'permissions: read-all' at the workflow level and grant write access only to the scopes that need it",
 	}
@@ -60,15 +61,24 @@ violation contains finding if {
 		"title": "GitHub Actions uses pull_request_target trigger",
 		"severity": "high",
 		"category": "ops",
+		"classification": "security",
 		"resource": "workflow",
 		"remediation": "Replace with pull_request trigger, or checkout untrusted code in a separate job with read-only permissions and no secret access",
 	}
 }
 
-# PIPE-003: Action not pinned to a full commit SHA — supply chain risk.
+# PIPE-003: Action not pinned to a commit — supply chain risk.
 # GitHub Actions SHA pinning uses a 40-char hex commit hash, e.g. actions/checkout@11bd71...
 sha_pinned(uses) if {
+	not startswith(uses, "$/")
 	regex.match(`^[^@]+@[0-9a-f]{40}$`, uses)
+}
+
+# GitHub resolves $/ actions at the workflow commit. Match the same literal
+# path components as the mutable-action-tag adapter in semgrep_gha.py.
+same_repository_pinned(uses) if {
+	component := `[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*`
+	regex.match(sprintf(`\A\$/(?:%s/)*%s\z`, [component, component]), uses)
 }
 
 violation contains finding if {
@@ -79,12 +89,14 @@ violation contains finding if {
 	is_string(step.uses)
 	not startswith(step.uses, "./")
 	not sha_pinned(step.uses)
+	not same_repository_pinned(step.uses)
 	finding := {
 		"msg": sprintf("PIPE-003: Action %q is not pinned to a commit SHA", [step.uses]),
 		"id": "PIPE-003",
 		"title": "GitHub Actions action not SHA-pinned",
 		"severity": "medium",
 		"category": "ops",
+		"classification": "security",
 		"resource": step.uses,
 		"remediation": "Pin to a full commit SHA (e.g. actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683) and use Dependabot to keep it current",
 	}
@@ -102,6 +114,7 @@ violation contains finding if {
 		"title": "Azure DevOps pipeline missing trigger configuration",
 		"severity": "medium",
 		"category": "ops",
+		"classification": "maintainability",
 		"resource": "pipeline",
 		"remediation": "Add a trigger block that restricts CI runs to specific branches (e.g. trigger: [main, release/*])",
 	}
@@ -120,6 +133,7 @@ violation contains finding if {
 		"title": "Azure DevOps deployment job missing environment",
 		"severity": "high",
 		"category": "ops",
+		"classification": "security",
 		"resource": job.deployment,
 		"remediation": "Add 'environment: <name>' to the deployment job; configure approval checks on that environment in the Azure DevOps portal",
 	}

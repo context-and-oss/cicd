@@ -110,6 +110,17 @@ applies deterministic prose rules to it:
 `active_surfaces` declaration — it records intent at authoring time and is never rewritten to match
 today's surface.
 
+## Nightly Commit audit
+
+[Dogfood (commit)](.github/workflows/dogfood-commit.yml) runs at 02:17 UTC on the
+default branch, or on demand via **Run workflow** in Actions. It runs the in-tree
+Commit composite with `--artifact none` and no PR diff. It shares the Precommit
+dogfood run's Go scope, MEDIUM threshold and
+[vulnerability acceptances](.github/dogfood-vuln-acceptances.txt),
+but it does not enforce change intent or attest a deployable artifact.
+The run publishes the evidence even when its gate fails; it is not a PR or
+release gate.
+
 ## Releases
 
 The canonical repository has independent clean history and a `v5.1.3`
@@ -173,6 +184,43 @@ After the rewrite, the release job runs `scripts/check-workflow-pins.py`: every 
 must agree on one version and every command a workflow or template `call`s must exist in its
 module source. That guard checks pin coherence; it is not a human review and
 cannot satisfy a required approving review.
+
+### Consumer checks before tagging
+
+Automatic and manual releases run the [consumer guard](.github/actions/consumer-guard/action.yml)
+after the release pins reach `main`. Both tag the candidate SHA only if the
+checkout and remote tip still match it. A moved tip requires a fresh release
+of the newer history.
+
+1. In each private test repository, protect `main` and put the
+   `release-check.yml` workflow on it. Accept a `workflow_dispatch` string
+   input named `version`, run the commit module at that full SHA and name
+   the run `Exercise cicd <SHA>`. Each configured case must produce one job
+   named `exercise (<case>)`. Only the scheduled `discover` job may skip.
+   Keep the scheduled tag checks and reusable workflow upgrade PRs enabled.
+2. Install a dedicated GitHub App on just those three repositories under
+   the same owner. Grant Actions read and write and the default metadata
+   access. Save its client ID and private key as Actions secrets
+   `CICD_CONSUMER_CLIENT_ID` and `CICD_CONSUMER_PRIVATE_KEY` in the
+   releasing repository. Keep release credentials separate.
+3. Set the Actions secret `CICD_CONSUMER_TARGETS` to a compact JSON object
+   using repository names without the owner. Replace the examples and case
+   names with the exact repository and matrix names in your installation.
+
+   ```json
+   {".NET":{"repo":"example-one","cases":["first"]},"Node":{"repo":"example-two","cases":["second"]},"Monorepo":{"repo":"example-three","cases":["blue","green"]}}
+   ```
+
+4. Leave the repository variable `CICD_CONSUMER_GUARD` unset or set it to
+   `advisory` for rollout. Check the release job summary for the candidate
+   and each scenario. Missing configuration, an API error, a failed job or
+   a 45-minute timeout produces a warning. Inspect the matching SHA in the
+   private Actions histories for details. Once the runs are reliable, set
+   the variable to `required` to block both release paths on any such result.
+   Unknown modes block publication. After a failure, fix the cause and rerun
+   the release against the current tip. Each attempt requests fresh runs.
+
+See [the release guard design](specs/check-consumers-before-tagging.md).
 
 ### Bootstrapping a fresh copy
 
@@ -264,7 +312,7 @@ claim they passed while the repository was private.
   baseline is `v5.1.3`; a new destination must verify its own baseline without
   importing retired private Git/GitHub history.
 - [ ] **Anonymous module fetch — after publication.** From a machine with no GitHub credentials,
-  `dagger -m github.com/context-and-oss/cicd/src/security@v6.0.1 functions`
+  `dagger -m github.com/context-and-oss/cicd/src/security@v6.5.0 functions`
   (the version the pins name) resolves the tag.
 - [ ] **A pull request from a fork — after publication** runs `ci` without secrets and reports its
   status.

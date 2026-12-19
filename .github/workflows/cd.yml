@@ -156,7 +156,7 @@ jobs:
             echo "git-cliff failed (see above for details)"
             exit 1
           fi
-          NEXT=$(echo "$RAW_NEXT" | sed 's/^v//')
+          NEXT=${RAW_NEXT#v}
 
           if [ "$NEXT" = "$CURRENT" ] || [ -z "$NEXT" ]; then
             echo "No releasable commits since v${CURRENT} — skipping release."
@@ -332,6 +332,16 @@ jobs:
       # started the CI run this one is downstream of. `pr-open` and `superseded`
       # must not tag: the first would tag a main that does not yet carry the pins,
       # the second a version main no longer reflects.
+      - name: Check release candidate in consumer repositories
+        id: consumers
+        if: steps.push.outputs.result == 'released'
+        uses: ./.github/actions/consumer-guard
+        with:
+          mode: ${{ vars.CICD_CONSUMER_GUARD }}
+          targets: ${{ secrets.CICD_CONSUMER_TARGETS }}
+          client-id: ${{ secrets.CICD_CONSUMER_CLIENT_ID }}
+          private-key: ${{ secrets.CICD_CONSUMER_PRIVATE_KEY }}
+
       # After the delivery step, not before it. The delivery resets to the live
       # tip of main, and `--unreleased` means "since the newest tag" — generating
       # notes first described the checked-out head_sha while the tag below points
@@ -345,9 +355,8 @@ jobs:
         if: steps.push.outputs.result == 'released'
         env:
           VERSION: ${{ needs.next-version.outputs.version }}
-        run: |
-          git tag "v$VERSION"
-          git push origin "v$VERSION"
+          CANDIDATE: ${{ steps.consumers.outputs.candidate }}
+        run: bash scripts/ci/tag-candidate.sh
 
       - name: Create GitHub release
         if: steps.push.outputs.result == 'released'

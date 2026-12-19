@@ -185,7 +185,8 @@ func (m *Security) ScanSource(
 			Examined:   sast.Examined,
 			Rules:      sast.Rules,
 			Err:        err1,
-			Warnings:   len(sastWarnings),
+			Warnings:   sastWarnings,
+			Omitted:    sarifOmissions(sast.SARIF),
 			Concern:    ConcernSAST,
 		},
 	}
@@ -199,7 +200,8 @@ func (m *Security) ScanSource(
 			Examined:   roslyn.Examined,
 			Rules:      roslyn.Rules,
 			Err:        roslyn.Err,
-			Warnings:   len(roslyn.Warnings),
+			Warnings:   roslyn.Warnings,
+			Omitted:    sarifOmissions(roslyn.SARIF),
 			Skipped:    roslyn.Skipped,
 			Concern:    ConcernSAST,
 		})
@@ -214,7 +216,8 @@ func (m *Security) ScanSource(
 			Examined:   zizmor.Examined,
 			Rules:      zizmor.Rules,
 			Err:        zizmor.Err,
-			Warnings:   len(zizmor.Warnings),
+			Warnings:   zizmor.Warnings,
+			Omitted:    sarifOmissions(zizmor.SARIF),
 			Concern:    ConcernSAST,
 		})
 	}
@@ -226,7 +229,8 @@ func (m *Security) ScanSource(
 			BySeverity: bySeverityFromFindings(findingsSecrets),
 			Examined:   secretsScan.Examined,
 			Err:        err2,
-			Warnings:   len(secretsScan.Warnings),
+			Warnings:   secretsScan.Warnings,
+			Omitted:    sarifOmissions(sarifSecrets),
 			Concern:    ConcernSecrets,
 		},
 	)
@@ -239,7 +243,8 @@ func (m *Security) ScanSource(
 				BySeverity: vuln.BySeverity,
 				Examined:   vuln.Examined,
 				Err:        err3,
-				Warnings:   len(vuln.Warnings),
+				Warnings:   vuln.Warnings,
+				Omitted:    omissions(0, vuln.Accepted),
 				Skipped:    vuln.Skipped,
 				Concern:    ConcernSCA,
 			},
@@ -268,7 +273,11 @@ func (m *Security) ScanSource(
 		// level into gitleaks' own SARIF so the detail rows agree with the counts.
 		// Roslyn's and zizmor's runs are already graded by cicd's own table
 		// (roslyn.go, zizmor.go).
-		SARIFReport:     mergeSARIF(sast.SARIF, roslyn.SARIF, zizmor.SARIF, stampSARIFLevel(sarifSecrets, "error")),
+		//
+		// Each tool's runs are also declared with the concern its row above
+		// carries; see sourceScanSARIF. Vulnerability rows say theirs
+		// themselves (trivyFindings).
+		SARIFReport:     sourceScanSARIF(sast.SARIF, roslyn.SARIF, zizmor.SARIF, sarifSecrets),
 		CycloneDXReport: vuln.CycloneDX,
 		// Only the vulnerability detail is carried explicitly. Lint, SAST and
 		// secrets detail is expressible in SARIF and the aggregator reads it from
@@ -641,10 +650,13 @@ func (m *Security) ScanLicenses(
 				Name:       "trivy-license",
 				BySeverity: res.BySeverity,
 				Err:        licenseErr,
-				Warnings:   len(warnings),
-				Skipped:    skipped,
-				Examined:   &Examined{Unit: "licence declarations", Count: res.Scanned},
-				Concern:    ConcernLicenses,
+				Warnings:   warnings,
+				// A licence a named allowance covered would have been a
+				// finding; the caller accepted it.
+				Omitted:  omissions(0, res.AllowedByName),
+				Skipped:  skipped,
+				Examined: &Examined{Unit: "licence declarations", Count: res.Scanned},
+				Concern:  ConcernLicenses,
 			},
 		),
 		// genericReport, not cyclonedxReport. The schema reserves this slot for
@@ -781,10 +793,15 @@ func (m *Security) ScanTaint(
 			Examined:   res.Examined,
 			Rules:      res.Rules,
 			Err:        rowErr,
-			Warnings:   len(res.Warnings),
+			Warnings:   res.Warnings,
+			Omitted:    sarifOmissions(res.SARIF),
 			Concern:    ConcernSAST,
 		}),
-		SARIFReport: res.SARIF,
+		// The envelope declares SAST and its findings inherit that; the run
+		// says it too, so findings.sarif names the question each run answers.
+		// Every taint finding is an untrusted-input flow from cicd's own
+		// rules, so cicd classifies it as security.
+		SARIFReport: stampSARIFConcern(classifySARIF(res.SARIF, allSecurity), ConcernSAST),
 		Warnings:    res.Warnings,
 		Errors:      res.Errs,
 	}
@@ -888,11 +905,14 @@ func (m *Security) ScanImage(
 				BySeverity: vuln.BySeverity,
 				Examined:   vuln.Examined,
 				Err:        err2,
-				Warnings:   len(vuln.Warnings),
+				Warnings:   vuln.Warnings,
+				Omitted:    omissions(0, vuln.Accepted),
 				Concern:    ConcernSCA,
 			},
 		),
-		SARIFReport:     sarifSecrets,
+		// The secrets run is declared as such for the same reason as in
+		// ScanSource: this envelope answers two concerns.
+		SARIFReport:     secretsScanSARIF(sarifSecrets, ""),
 		CycloneDXReport: vuln.CycloneDX,
 		// Vulnerability detail only — see the note in ScanSource.
 		Findings: vuln.Findings,

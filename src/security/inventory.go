@@ -52,7 +52,7 @@ func inventoryResult(scanErr error, scan trivyResult) (toolResult, error) {
 		Concern:  ConcernSBOM,
 		Err:      scanErr,
 		Skipped:  scan.Skipped,
-		Warnings: len(scan.InventoryWarnings),
+		Warnings: scan.InventoryWarnings,
 	}
 	if scanErr != nil {
 		return row, nil

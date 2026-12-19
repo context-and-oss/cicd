@@ -19,7 +19,7 @@ source access. Verify the referenced release, or use `-m ./src/cross-cutting/int
 from a separate source checkout's root.
 
 ```
-dagger -m github.com/context-and-oss/cicd/src/cross-cutting/intent@v6.0.1
+dagger -m github.com/context-and-oss/cicd/src/cross-cutting/intent@v6.5.0
 ```
 
 ## Functions
@@ -35,7 +35,7 @@ dagger -m github.com/context-and-oss/cicd/src/cross-cutting/intent@v6.0.1
 set -eu
 rm -f ./intent-evidence.json /tmp/change.diff
 git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ origin/main...HEAD > /tmp/change.diff
-dagger -m github.com/context-and-oss/cicd/src/cross-cutting/intent@v6.0.1 call check \
+dagger -m github.com/context-and-oss/cicd/src/cross-cutting/intent@v6.5.0 call check \
   --src . \
   --diff /tmp/change.diff \
   --commit-sha "$(git rev-parse HEAD)" \
@@ -45,7 +45,7 @@ dagger -m github.com/context-and-oss/cicd/src/cross-cutting/intent@v6.0.1 call c
 jq -e '.passed == true' ./intent-evidence.json >/dev/null || exit 1
 
 # Inspection only, not a CI gate: audit every artifact without a diff
-dagger -m github.com/context-and-oss/cicd/src/cross-cutting/intent@v6.0.1 call check \
+dagger -m github.com/context-and-oss/cicd/src/cross-cutting/intent@v6.5.0 call check \
   --src . \
   --commit-sha local --branch main --repo-url https://example.com \
   export --path=./intent-evidence.json
@@ -102,7 +102,9 @@ claims remains a human review responsibility. See
 The envelope's `genericReport` (format `intent-gate`) carries `required`, the
 tool version and the findings list; `findingsBySeverity` maps rule severities
 onto the shared scale (`error` → HIGH, `warn` → MEDIUM). `passed` is false
-when any finding reaches `fail-on`. The pull-request comment that `notify`
+when any finding reaches `fail-on`. Every envelope declares `concern: intent`
+— required, not required and could not complete alike — so the aggregator
+files it under `concerns/intent.json` rather than `unclassified`. The pull-request comment that `notify`
 renders prints the findings and warnings verbatim, including a scope warning
 when coupling judged newly introduced references in modified artifacts. This
 narrowing applies to coupling only, not to presence or the other prose rules.

@@ -25,6 +25,10 @@ type ParsedViolation struct {
 	PolicyID string
 	Filename string
 	Resource string
+	// Classification is the policy's own statement of what kind of finding
+	// it raises — security or maintainability — in its metadata. Empty when
+	// the policy states none.
+	Classification string
 }
 
 // parseConftestViolations parses conftest JSON output into deduplicated
@@ -54,9 +58,10 @@ func parseConftestViolations(output string) ([]ParsedViolation, error) {
 	type entry struct {
 		Msg      string `json:"msg"`
 		Metadata struct {
-			Severity string `json:"severity"`
-			PolicyID string `json:"id"`
-			Resource string `json:"resource"`
+			Severity       string `json:"severity"`
+			PolicyID       string `json:"id"`
+			Resource       string `json:"resource"`
+			Classification string `json:"classification"`
 		} `json:"metadata"`
 	}
 	var results []struct {
@@ -100,15 +105,19 @@ func parseConftestViolations(output string) ([]ParsedViolation, error) {
 			if out[idx].Resource == "" && e.Metadata.Resource != "" {
 				out[idx].Resource = e.Metadata.Resource
 			}
+			if out[idx].Classification == "" && e.Metadata.Classification != "" {
+				out[idx].Classification = e.Metadata.Classification
+			}
 			return
 		}
 		byKey[key] = len(out)
 		out = append(out, ParsedViolation{
-			Msg:      msg,
-			Severity: e.Metadata.Severity,
-			PolicyID: e.Metadata.PolicyID,
-			Filename: filename,
-			Resource: e.Metadata.Resource,
+			Msg:            msg,
+			Severity:       e.Metadata.Severity,
+			PolicyID:       e.Metadata.PolicyID,
+			Filename:       filename,
+			Resource:       e.Metadata.Resource,
+			Classification: e.Metadata.Classification,
 		})
 	}
 	for _, r := range results {

@@ -31,6 +31,8 @@
 #   - Build Summary page renders the findings markdown
 #   - Pipeline artifact: audit-evidence (combined-evidence.json, findings.sarif,
 #     sbom.cdx.json, comment.md)
+#   - Pipeline artifact: commit-concerns-<job attempt> (concerns/index.json and one
+#     JSON file per concern, each with that concern's findings and the run)
 #
 # A missing, unreadable or failing verdict fails this job. Audit evidence is
 # retained on failure; only a passing run uploads a deployable candidate.
@@ -443,7 +445,21 @@ steps:
       if [ -s "$CHANGE_DIFF_FILE" ]; then extra+=(--diff "$CHANGE_DIFF_FILE"); fi
       # Export into a clean destination on hosted and reused agents alike.
       rm -rf -- ./audit-evidence ./commit-build
-      dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/commit@v6.0.1 call run \
+      # Name the run in the evidence: the build id, the job attempt, and — on
+      # a pull request build, which scans a merge commit — the head commit.
+      # The attempt and the head are passed only when they exist. ADO expands
+      # an undefined variable to its own literal macro text, so that form is
+      # excluded with the empty one, and a head equal to the scanned commit
+      # adds nothing.
+      case "${SYSTEM_JOBATTEMPT:-}" in
+        ''|*[!0-9]*) ;;
+        *) extra+=(--run-attempt "$SYSTEM_JOBATTEMPT") ;;
+      esac
+      case "${PR_HEAD_SHA:-}" in
+        ''|'$('*|"$BUILD_SOURCEVERSION") ;;
+        *) extra+=(--head-sha "$PR_HEAD_SHA") ;;
+      esac
+      dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/commit@v6.5.0 call run \
         --src . \
         --artifact "${ARTIFACT:-container}" \
         --fail-on HIGH \
@@ -451,10 +467,12 @@ steps:
         --branch "$BUILD_SOURCEBRANCHNAME" \
         --repo-url "$(Build.Repository.Uri)" \
         --run-url "$(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)" \
+        --run-id "$(Build.BuildId)" \
         "${extra[@]}" \
         export --path ./audit-evidence
     displayName: Run commit composite
     env:
+      PR_HEAD_SHA: $(System.PullRequest.SourceCommitId)
       NODE_PROJECT_LIMIT: $(NODE_PROJECT_LIMIT)
       PARALLELISM: $(PARALLELISM)
       PREPARE_CMD: $(PREPARE_CMD)
@@ -503,6 +521,40 @@ steps:
       fi
       echo "commit gate: passed"
     displayName: Gate on the evidence verdict
+
+  # The run's findings by concern, as a pipeline artifact of its own:
+  # concerns/index.json and one small JSON file per concern, each carrying that
+  # concern's findings, the commit and the run, so a reader can fetch one run's
+  # findings without the full evidence archive. Staged under a concerns/
+  # directory so the downloaded paths match the `file` entries in index.json.
+  # The job attempt is in the name because a retried job cannot publish a
+  # second artifact under a name the run already holds. Published before the
+  # summary, which names it only when there was something to publish.
+  - bash: |
+      rm -rf "$AGENT_TEMPDIRECTORY/cicd-concerns"
+      if [ -f ./audit-evidence/concerns/index.json ]; then
+        mkdir -p "$AGENT_TEMPDIRECTORY/cicd-concerns"
+        cp -R ./audit-evidence/concerns "$AGENT_TEMPDIRECTORY/cicd-concerns/"
+        echo "##vso[task.setvariable variable=HaveConcerns]true"
+      else
+        echo "##vso[task.setvariable variable=HaveConcerns]false"
+      fi
+    displayName: Stage findings by concern
+    condition: always()
+
+  - publish: $(Agent.TempDirectory)/cicd-concerns
+    artifact: commit-concerns-$(System.JobAttempt)
+    displayName: Upload findings by concern
+    condition: and(always(), eq(variables['HaveConcerns'], 'true'))
+
+  # Name that artifact in the build summary, so a reader of the summary has the
+  # way to the files.
+  - bash: |
+      name="commit-concerns-$SYSTEM_JOBATTEMPT"
+      printf '\n**Findings by concern:** pipeline artifact `%s` in this run: `concerns/index.json` and one JSON file per concern. `az pipelines runs artifact download --run-id %s --artifact-name %s --path .`\n' \
+        "$name" "$BUILD_BUILDID" "$name" >> ./audit-evidence/comment.md
+    displayName: Name the findings artifact in the summary
+    condition: and(always(), eq(variables['HaveConcerns'], 'true'))
 
   - bash: |
       echo "##vso[task.uploadsummary]$(System.DefaultWorkingDirectory)/audit-evidence/comment.md"

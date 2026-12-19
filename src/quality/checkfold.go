@@ -103,22 +103,30 @@ func (f *checkFold) foldLeg(tool, lang string, concern Concern, env *envelope, r
 		f.AllRan = false
 	}
 	if err != nil {
-		f.Errs = append(f.Errs, fmt.Sprintf("%s %s: %v", tool, lang, err))
+		text := fmt.Sprintf("%s %s: %v", tool, lang, err)
+		f.Errs = append(f.Errs, text)
 		f.AllRan = false
 		f.LegOutcomes = append(f.LegOutcomes, OutcomeError)
-		f.Sources = append(f.Sources, brokenLegSource(tool, lang, concern))
+		row := brokenLegSource(tool, lang, concern)
+		row.Errors = []string{text}
+		f.Sources = append(f.Sources, row)
 		return false
 	}
 	if env == nil {
 		return false
 	}
-	f.LegOutcomes = append(f.LegOutcomes, env.Outcome)
-	f.Sources = append(f.Sources, legSource(lang, concern, env))
 	// Surface sub-envelope diagnostics in the aggregate envelope so the PR
 	// comment can point at the language/step that actually failed instead of
-	// just reporting passed=false.
-	f.Errs = append(f.Errs, prefixErrors(fmt.Sprintf("%s %s", tool, lang), env.Errors)...)
-	f.Warnings = append(f.Warnings, prefixErrors(fmt.Sprintf("%s %s", tool, lang), env.Warnings)...)
+	// just reporting passed=false. The row carries the same strings, so a
+	// reader of the row sees which of the envelope's texts are this leg's.
+	errs := prefixErrors(fmt.Sprintf("%s %s", tool, lang), env.Errors)
+	warnings := prefixErrors(fmt.Sprintf("%s %s", tool, lang), env.Warnings)
+	row := legSource(lang, concern, env)
+	row.Errors, row.Warnings = errs, warnings
+	f.LegOutcomes = append(f.LegOutcomes, env.Outcome)
+	f.Sources = append(f.Sources, row)
+	f.Errs = append(f.Errs, errs...)
+	f.Warnings = append(f.Warnings, warnings...)
 	return true
 }
 
@@ -139,7 +147,14 @@ func (f *checkFold) addLint(lang string, env *envelope, ran bool, err error) {
 		f.Combined[sev] += cnt
 	}
 	if env.SARIFReport != nil {
-		f.SARIFReports = append(f.SARIFReports, env.SARIFReport)
+		// Declared a lint run here as well as where the leg builds its
+		// envelope. The combined envelope answers lint, tests and coverage and
+		// so declares no single concern; once the documents are merged the
+		// only thing left to say which findings are lint is the run they sit
+		// in. This is the same fold that files the leg's row under
+		// ConcernLint a few lines up, so the row and its findings cannot be
+		// filed apart.
+		f.SARIFReports = append(f.SARIFReports, stampSARIFConcern(env.SARIFReport, ConcernLint))
 	}
 }
 
@@ -191,14 +206,17 @@ func (f *checkFold) foldCoverage(langs []string, lintOnly bool, minCoverage floa
 	for _, lang := range langs {
 		pct, measured := f.CoverageByLang[lang]
 		v := coverageSource(lang, pct, measured, f.CoverageLinesByLang[lang], minCoverage, coverageMinLines)
-		f.Sources = append(f.Sources, v.Source)
-		f.LegOutcomes = append(f.LegOutcomes, v.Source.Outcome)
+		row := v.Source
 		if v.Err != "" {
 			f.Errs = append(f.Errs, v.Err)
+			row.Errors = []string{v.Err}
 		}
 		if v.Warning != "" {
 			f.Warnings = append(f.Warnings, v.Warning)
+			row.Warnings = []string{v.Warning}
 		}
+		f.Sources = append(f.Sources, row)
+		f.LegOutcomes = append(f.LegOutcomes, row.Outcome)
 		if !v.Ran {
 			f.AllRan = false
 		}

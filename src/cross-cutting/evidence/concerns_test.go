@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"testing"
+	"time"
 )
 
 // env builds an envelope with per-tool rows, the shape a fused module produces.
@@ -323,4 +324,129 @@ func keys(m map[string]concernSummary) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// intentEnvelope is the intent gate's envelope as it ships: no per-tool rows,
+// the concern declared at envelope level.
+func intentEnvelope(o Outcome) *envelope {
+	return &envelope{
+		ModuleName: "intent", Stage: "cross-cutting",
+		Tool: toolInfo{Name: "intent-gate"}, Concern: ConcernIntent,
+		Passed: true, Outcome: o,
+	}
+}
+
+// TestIntentConcernIsIndexedLast: the intent gate's verdict is filed under its
+// own question, after coverage, so adding it moved no existing row — and it is
+// no longer reported as unclassified.
+func TestIntentConcernIsIndexedLast(t *testing.T) {
+	if last := concernOrder[len(concernOrder)-1]; last != ConcernIntent {
+		t.Fatalf("concernOrder ends with %q, want intent after coverage", last)
+	}
+	if prev := concernOrder[len(concernOrder)-2]; prev != ConcernCoverage {
+		t.Fatalf("intent must follow coverage so no existing row moves; got %q before it", prev)
+	}
+
+	envs := []*envelope{
+		env("quality", row("coverage", ConcernCoverage, OutcomeClean, 0)),
+		intentEnvelope(OutcomeClean),
+	}
+	files, idx := buildConcerns(envs, []string{"01-quality.json", "02-intent.json"})
+
+	var order []string
+	for _, e := range idx.Concerns {
+		order = append(order, e.File)
+	}
+	want := []string{"concerns/coverage.json", "concerns/intent.json"}
+	if len(order) != len(want) || order[0] != want[0] || order[1] != want[1] {
+		t.Fatalf("index order = %v, want %v", order, want)
+	}
+	intent, ok := files["intent.json"]
+	if !ok {
+		t.Fatalf("no intent.json; got %v", keys(files))
+	}
+	if intent.Concern != ConcernIntent || len(intent.Tools) != 1 ||
+		intent.Tools[0].Part != "parts/02-intent.json" || intent.Tools[0].Tool != "intent-gate" {
+		t.Errorf("intent summary = %+v", intent)
+	}
+	if _, ok := files[unclassifiedFile]; ok {
+		t.Errorf("the intent row was filed under unclassified: %v", keys(files))
+	}
+	for _, c := range idx.NotAnswered {
+		if c == ConcernIntent {
+			t.Errorf("intent answered but listed under notAnswered: %v", idx.NotAnswered)
+		}
+	}
+
+	// The combined envelope's fold says the same thing.
+	rep := concernReport(envs)
+	if n := len(rep.Answered); n == 0 || rep.Answered[n-1].Concern != ConcernIntent {
+		t.Errorf("combined concerns.answered = %+v, want intent last", rep.Answered)
+	}
+}
+
+// TestIntentConcernIsNotAnsweredWithoutTheGate: a run with no intent-gate
+// envelope names intent as unanswered and writes no intent file — an empty
+// concerns/intent.json would claim a check that never ran.
+func TestIntentConcernIsNotAnsweredWithoutTheGate(t *testing.T) {
+	envs := []*envelope{env("quality", row("coverage", ConcernCoverage, OutcomeClean, 0))}
+	files, idx := buildConcerns(envs, []string{"01-quality.json"})
+	if _, ok := files["intent.json"]; ok {
+		t.Fatalf("intent.json written for a run with no intent gate")
+	}
+	if n := len(idx.NotAnswered); n == 0 || idx.NotAnswered[n-1] != ConcernIntent {
+		t.Fatalf("notAnswered = %v, want intent listed (last)", idx.NotAnswered)
+	}
+	rep := concernReport(envs)
+	if n := len(rep.NotAnswered); n == 0 || rep.NotAnswered[n-1] != ConcernIntent {
+		t.Errorf("combined concerns.notAnswered = %v, want intent", rep.NotAnswered)
+	}
+}
+
+// TestALegThatProducedNothingIsAnsweredAsError: stage-2 records a leg whose
+// module returned no evidence as one failed envelope, with a row for each
+// concern the leg was called to answer. Those concerns must be reported as
+// answered with ERROR. Listed under notAnswered they would read as questions
+// this pipeline never asked, which is how a repository with no SAST leg
+// reads — and a source scan that crashed is not that.
+func TestALegThatProducedNothingIsAnsweredAsError(t *testing.T) {
+	failed := &envelope{
+		ModuleName: "stage-2", Stage: "stage-2", Tool: toolInfo{Name: "source security"},
+		Passed: false, Outcome: OutcomeError,
+		Errors: []string{"source security: execution did not produce usable evidence; inspect the execution log"},
+	}
+	for _, c := range []Concern{ConcernSAST, ConcernSecrets, ConcernSCA, ConcernSBOM} {
+		failed.Sources = append(failed.Sources, SourceStatus{
+			ModuleName: "stage-2", Stage: "stage-2", Tool: "source security",
+			Concern: c, Passed: false, Outcome: OutcomeError, ErrorsCount: 1,
+		})
+	}
+	envs := []*envelope{env("quality", row("golangci-lint", ConcernLint, OutcomeClean, 0)), failed}
+	files, idx := buildConcerns(envs, []string{"01-quality.json", "02-stage-2-source-security.json"})
+
+	for _, name := range []string{"sast.json", "secrets.json", "sca.json", "sbom.json"} {
+		sum, ok := files[name]
+		if !ok {
+			t.Errorf("no concerns/%s for a leg that failed to answer it; got %v", name, keys(files))
+			continue
+		}
+		if sum.Passed || sum.Outcome != OutcomeError || sum.ErrorsCount != 1 || len(sum.Tools) != 1 {
+			t.Errorf("%s = %+v, want one failed ERROR row", name, sum)
+		}
+		if sum.Tools[0].Part != "parts/02-stage-2-source-security.json" {
+			t.Errorf("%s points at %q, want the failed leg's envelope", name, sum.Tools[0].Part)
+		}
+	}
+	for _, c := range idx.NotAnswered {
+		switch c {
+		case ConcernSAST, ConcernSecrets, ConcernSCA, ConcernSBOM:
+			t.Errorf("%s is listed as not answered; the leg that answers it failed", c)
+		}
+	}
+	if _, ok := files[unclassifiedFile]; ok {
+		t.Errorf("the failed leg was filed as unclassified: %v", keys(files))
+	}
+	if combined := buildCombined(moduleName, moduleStage, repoContext{}, envs, time.Now()); combined.Passed {
+		t.Error("a run with a leg that produced nothing passed")
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"dagger/security/internal/dagger"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -67,6 +68,9 @@ func runSemgrep(ctx context.Context, src *dagger.Directory, rulesets string) (se
 			return scan, errors.New("opengrep: gha-curl-pipe-shell compatibility rerun failed: " + err.Error())
 		}
 		warnings = append([]string{semgrepGHAFallbackWarning}, warnings...)
+	}
+	if slices.Contains(plan.Files, semgrepMutableTagSource) {
+		warnings = append(warnings, semgrepMutableTagWarning)
 	}
 	scan.Warnings = append(scan.Warnings, warnings...)
 

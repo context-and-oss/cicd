@@ -105,7 +105,7 @@ func TestPerToolSources_aRunErrorFailsOnlyItsOwnTool(t *testing.T) {
 
 func TestPerToolSources_explicitSkipIsPassingNotClean(t *testing.T) {
 	row := perToolSources(scopeSource, SeverityHigh, toolResult{
-		Name: "trivy", Concern: ConcernSCA, Skipped: true, Warnings: 1,
+		Name: "trivy", Concern: ConcernSCA, Skipped: true, Warnings: []string{"trivy: nothing in scope"},
 	})[0]
 	if !row.Passed || row.Outcome != OutcomeSkipped || row.ErrorsCount != 0 || row.WarningsCount != 1 {
 		t.Errorf("row = %+v, want passing warned SKIPPED", row)
@@ -168,7 +168,7 @@ func TestPerToolSources_countsSumToTheFusedTotal(t *testing.T) {
 // combined envelope's sources back to a module cannot place them.
 func TestPerToolSources_rowsCarryModuleIdentity(t *testing.T) {
 	rows := perToolSources(scopeImage, SeverityHigh,
-		toolResult{Name: "trufflehog", BySeverity: map[Severity]int{}, Warnings: 2},
+		toolResult{Name: "trufflehog", BySeverity: map[Severity]int{}, Warnings: []string{"a", "b"}},
 	)
 	if rows[0].ModuleName != moduleName || rows[0].Stage != moduleStage {
 		t.Fatalf("row identity = %q/%q, want %q/%q",

@@ -16,6 +16,7 @@ violation contains finding if {
 		"title": "PostgreSQL Flexible Server exposed to public network",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.network.publicNetworkAccess: 'Disabled' and connect via private endpoint or VNet integration",
 	}
@@ -35,6 +36,7 @@ violation contains finding if {
 		"title": "MySQL Flexible Server exposed to public network",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.network.publicNetworkAccess: 'Disabled' and connect via private endpoint or VNet integration",
 	}
@@ -54,6 +56,7 @@ violation contains finding if {
 		"title": "Cosmos DB account exposed to public network",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.publicNetworkAccess: 'Disabled' and use private endpoints",
 	}
@@ -73,6 +76,7 @@ violation contains finding if {
 		"title": "Redis Cache non-SSL port enabled",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.enableNonSslPort: false and use SSL port 6380 only",
 	}
@@ -91,6 +95,7 @@ violation contains finding if {
 		"title": "Redis Cache minimum TLS below 1.2",
 		"severity": "high",
 		"category": "data",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.minimumTlsVersion: '1.2'",
 	}

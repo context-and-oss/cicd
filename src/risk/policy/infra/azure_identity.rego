@@ -24,6 +24,7 @@ violation contains finding if {
 		"title": "App Service missing managed identity",
 		"severity": "medium",
 		"category": "identity",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set identity.type: 'SystemAssigned' and replace connection-string access with managed-identity role assignments",
 	}
@@ -44,6 +45,7 @@ violation contains finding if {
 		"title": "Storage Account allows shared key access",
 		"severity": "medium",
 		"category": "identity",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.allowSharedKeyAccess: false and use managed-identity or user-delegation SAS",
 	}
@@ -64,6 +66,7 @@ violation contains finding if {
 		"title": "SQL Server allows local (SQL) authentication",
 		"severity": "high",
 		"category": "identity",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.administrators.azureADOnlyAuthentication: true to disable SQL logins",
 	}
@@ -84,6 +87,7 @@ violation contains finding if {
 		"title": "Key Vault using legacy access-policy authorization",
 		"severity": "medium",
 		"category": "identity",
+		"classification": "security",
 		"resource": res.name,
 		"remediation": "Set properties.enableRbacAuthorization: true and assign Key Vault roles via Azure RBAC",
 	}

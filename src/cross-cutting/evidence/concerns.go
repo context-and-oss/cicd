@@ -10,11 +10,17 @@ package main
 // trivia, and it is the last thing standing between this bundle and a report
 // somebody can send to a customer.
 //
-// concerns/ holds POINTERS, not copies. Each row names the part file its
-// evidence lives in and restates only the counts a reader scans; the findings
-// themselves stay in findings.sarif and in the verbatim envelope under parts/.
-// Copying them would double the bundle's largest documents to say nothing new,
-// and it would create a second copy that can disagree with the first.
+// This file folds the rows: which tools answered each concern, with what
+// verdict, and the part file each row's envelope lives in. Each row names
+// that part, so a reader has one hop to the verbatim envelope.
+//
+// The files under concerns/ also carry each concern's findings. That is
+// concernrecords.go, and it reverses the rule this directory started with,
+// that concerns/ held pointers and never copies: a pointer to a part of
+// megabytes, whose SARIF still held the results suppressions had removed, did
+// not answer "what did SAST find?". The copies are a partition of the one
+// merged list combined-evidence.json is cut from, so they cannot disagree
+// with it.
 
 // concernOrder is the order a report reads, not alphabetical and not the order
 // the modules happen to run in.
@@ -35,6 +41,9 @@ var concernOrder = []Concern{
 	ConcernLint,
 	ConcernTests,
 	ConcernCoverage,
+	// Last, so adding it moved no existing row: a diff between a bundle from
+	// before it existed and one from after shows one new line, not a reorder.
+	ConcernIntent,
 }
 
 // unclassifiedFile holds the rows whose producer declared no concern.
@@ -49,10 +58,9 @@ const unclassifiedFile = "unclassified.json"
 // concernRow is one tool's contribution to one concern, and where to read the
 // rest of it.
 //
-// Part is the pointer that makes this a index rather than a duplicate. It names
-// a file in parts/, so a reader who wants the SARIF, the args, the timestamps
-// or anything else this row omits has one hop to make and does not have to
-// guess which module produced what.
+// Part names a file in parts/, so a reader who wants the SARIF, the args, the
+// timestamps or anything else this row omits has one hop to make and does not
+// have to guess which module produced what.
 type concernRow struct {
 	Part          string    `json:"part"`
 	ModuleName    string    `json:"moduleName"`
@@ -65,6 +73,12 @@ type concernRow struct {
 	FindingsCount int       `json:"findingsCount"`
 	ErrorsCount   int       `json:"errorsCount"`
 	WarningsCount int       `json:"warningsCount"`
+	// The row's own texts and omissions, carried so one concern file says
+	// why its tools' counts are what they are without a reader opening the
+	// part. Absent when the producer did not attribute them.
+	Errors   []string   `json:"errors,omitempty"`
+	Warnings []string   `json:"warnings,omitempty"`
+	Omitted  []Omission `json:"omitted,omitempty"`
 }
 
 // concernSummary is the whole answer to one question, and the file
@@ -72,18 +86,23 @@ type concernRow struct {
 type concernSummary struct {
 	// Concern is absent in unclassified.json, which is the one summary that
 	// names no concern because its rows named none.
-	Concern       Concern      `json:"concern,omitempty"`
-	Passed        bool         `json:"passed"`
-	Outcome       Outcome      `json:"outcome,omitempty"`
-	Examined      *Examined    `json:"examined,omitempty"`
-	FindingsCount int          `json:"findingsCount"`
-	ErrorsCount   int          `json:"errorsCount"`
-	WarningsCount int          `json:"warningsCount"`
-	Tools         []concernRow `json:"tools"`
+	Concern       Concern   `json:"concern,omitempty"`
+	Passed        bool      `json:"passed"`
+	Outcome       Outcome   `json:"outcome,omitempty"`
+	Examined      *Examined `json:"examined,omitempty"`
+	FindingsCount int       `json:"findingsCount"`
+	ErrorsCount   int       `json:"errorsCount"`
+	WarningsCount int       `json:"warningsCount"`
+	// Omitted is every row's omissions summed by reason: what this concern's
+	// tools found and left out of findingsCount. A zero findingsCount with an
+	// omission beside it is not a clean result, and this is where a reader of
+	// the concern file sees that without adding up the rows.
+	Omitted []Omission   `json:"omitted,omitempty"`
+	Tools   []concernRow `json:"tools"`
 }
 
 // concernEntry is one row of concerns/index.json: what a concern file is and
-// what it said, so a reader can scan the run without opening ten documents.
+// what it said, so a reader can scan the run without opening eleven documents.
 //
 // It embeds ConcernRollup rather than restating its fields, so the index and
 // the combined envelope's concerns block cannot drift into saying different
@@ -99,7 +118,7 @@ type concernEntry struct {
 //
 // NotAnswered is the field that stops this directory from becoming the failure
 // class it was built to fix. A reader handed seven concern files can see which
-// seven are there; they cannot see that ten exist, so "no SAST file" reads
+// seven are there; they cannot see that eleven exist, so "no SAST file" reads
 // identically to "no SAST problem". Listing the unanswered ones supplies the
 // denominator.
 //
@@ -176,7 +195,36 @@ func summariseConcern(c Concern, rows []concernRow) concernSummary {
 	}
 	sum.Outcome = worstOutcome(outcomes)
 	sum.Examined = foldExamined(rows)
+	sum.Omitted = foldOmitted(rows)
 	return sum
+}
+
+// foldOmitted sums the rows' omissions by reason, in a fixed order so two runs
+// with the same omissions write the same bytes. A reason this version does not
+// know is kept, after the known ones and in the order first seen, rather than
+// dropped: a count nobody can classify is still a count of findings that were
+// left out.
+func foldOmitted(rows []concernRow) []Omission {
+	totals := map[string]int{}
+	var unknown []string
+	for _, r := range rows {
+		for _, o := range r.Omitted {
+			if o.Count <= 0 {
+				continue
+			}
+			if _, seen := totals[o.Reason]; !seen && o.Reason != OmissionSuppressed && o.Reason != OmissionAccepted {
+				unknown = append(unknown, o.Reason)
+			}
+			totals[o.Reason] += o.Count
+		}
+	}
+	var out []Omission
+	for _, reason := range append([]string{OmissionSuppressed, OmissionAccepted}, unknown...) {
+		if n := totals[reason]; n > 0 {
+			out = append(out, Omission{Reason: reason, Count: n})
+		}
+	}
+	return out
 }
 
 // foldExamined sums a concern's denominators, and refuses to when the sum would
@@ -256,6 +304,9 @@ func concernRows(envs []*envelope, names []string) map[Concern][]concernRow {
 				FindingsCount: s.FindingsCount,
 				ErrorsCount:   s.ErrorsCount,
 				WarningsCount: s.WarningsCount,
+				Errors:        s.Errors,
+				Warnings:      s.Warnings,
+				Omitted:       s.Omitted,
 			})
 		}
 	}
@@ -274,7 +325,7 @@ func concernRows(envs []*envelope, names []string) map[Concern][]concernRow {
 //
 // Always non-nil for a run that was aggregated at all, including a run whose
 // producers declared nothing. That case is an empty Answered beside a
-// NotAnswered naming all ten, which is the honest report of it — nil would say
+// NotAnswered naming all eleven, which is the honest report of it — nil would say
 // "nobody folded this", which would be untrue.
 func concernReport(envs []*envelope) *ConcernReport {
 	byConcern := concernRows(envs, nil)
@@ -308,6 +359,7 @@ func (s concernSummary) rollup() ConcernRollup {
 		FindingsCount: s.FindingsCount,
 		ErrorsCount:   s.ErrorsCount,
 		WarningsCount: s.WarningsCount,
+		Omitted:       s.Omitted,
 		Tools:         len(s.Tools),
 	}
 }

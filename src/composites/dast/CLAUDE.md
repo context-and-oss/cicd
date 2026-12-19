@@ -44,6 +44,9 @@ func (m *Dast) Package(
     commitSha, branch, repoUrl string,
     teamsWebhook *dagger.Secret,
     runUrl string,
+    runId string,      // optional — evidence run block
+    runAttempt int,    // optional — evidence run block
+    headSha string,    // optional PR head, only when it differs from commitSha
 ) (*dagger.Directory, error)
 ```
 

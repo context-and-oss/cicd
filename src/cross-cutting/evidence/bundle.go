@@ -26,7 +26,8 @@ const (
 	partsDirName = "parts"
 
 	// concernsDirName holds the same run re-indexed by the question a reader
-	// is asking, as pointers into parts/. See concerns.go.
+	// is asking, each concern with its rows and its own findings. See
+	// concerns.go and concernrecords.go.
 	concernsDirName = "concerns"
 )
 

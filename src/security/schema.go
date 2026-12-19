@@ -19,7 +19,7 @@ import (
 // 1.1.0 is the first version this repository can prove describes what it
 // ships. 1.0.0 named several different shapes over its life and no consumer
 // should treat it as identifying any one of them.
-const evidenceSchemaVersion = "1.8.0"
+const evidenceSchemaVersion = "1.11.0"
 
 type Severity string
 
@@ -108,6 +108,12 @@ const (
 	ConcernIaC Concern = "iac"
 	// ConcernDAST: analysis of the running application.
 	ConcernDAST Concern = "dast"
+	// ConcernIntent: whether the change carries the intent artifact the
+	// intent gate asks for. Declared by the intent gate on every envelope it
+	// builds — required, not required and could not complete alike — so a
+	// gate that was switched off is filed under its own question as SKIPPED
+	// rather than under "unclassified".
+	ConcernIntent Concern = "intent"
 )
 
 type Outcome string
@@ -153,6 +159,32 @@ type toolInfo struct {
 	Args    []string `json:"args,omitempty"`
 }
 
+// RunIdentity is the CI run that produced a combined envelope.
+//
+// Repo.CommitSHA is the commit that was SCANNED. On a pull_request event that
+// is the merge commit the CI system synthesised, a SHA that exists nowhere in
+// the pull request's history, so a reader holding only combined-evidence.json
+// could neither find the run that wrote it nor tell which head commit it
+// judged. This block carries both, as an addition: CommitSHA keeps its meaning.
+//
+// Every field is what the caller stated and nothing is derived. A field the
+// caller did not state is absent — never "", never 0 — because a zero attempt
+// or an empty URL would read as a fact about a run nobody described. When no
+// field was stated the whole block is absent.
+type RunIdentity struct {
+	// URL is the run's page in the CI system.
+	URL string `json:"url,omitempty"`
+	// ID is the CI system's identifier for the run. A string, because a
+	// GitHub run id has outgrown a 32-bit integer.
+	ID string `json:"id,omitempty"`
+	// Attempt is the 1-based re-run ordinal of the run, when the CI system
+	// counts re-runs. Two attempts of one run share URL and ID.
+	Attempt int `json:"attempt,omitempty"`
+	// HeadSHA is the pull request's head commit, stated only on a pull
+	// request run where it differs from Repo.CommitSHA.
+	HeadSHA string `json:"headSha,omitempty"`
+}
+
 type repoContext struct {
 	RepoURL   string `json:"repoUrl"`
 	CommitSHA string `json:"commitSha"`
@@ -187,12 +219,35 @@ type Finding struct {
 	Line         int      `json:"line,omitempty"`
 	// Optional descriptive metadata, not a verification or a gate input.
 	// Absent category/confidence means unknown, never clean or high confidence.
+	//
+	// ClassificationSource says who decided Category:
+	//
+	//   - "scanner-metadata": the rule that matched says so in its own
+	//     metadata — an Opengrep rule's category, an analyzer rule's
+	//     category, a zizmor audit's tags, a cicd policy's classification.
+	//   - "producer": cicd says so from what the leg is, for a tool whose
+	//     every finding is of one kind — a committed secret, a known
+	//     vulnerability in a dependency, a runtime alert, an untrusted-input
+	//     flow from cicd's own taint rules.
+	//
+	// A reader filtering on Category can decide how far to trust each.
 	Concern              Concern  `json:"concern,omitempty"`
 	Category             string   `json:"category,omitempty"`
 	Subcategories        []string `json:"subcategories,omitempty"`
 	Confidence           string   `json:"confidence,omitempty"`
 	WeaknessIDs          []string `json:"weaknessIds,omitempty"`
 	ClassificationSource string   `json:"classificationSource,omitempty"`
+	// Package, InstalledVersion and FixedVersion identify a dependency
+	// finding — a vulnerability in a resolved package — as fields, so a
+	// reader does not have to parse them back out of Message. License names
+	// the licence a licence finding is about. Each is what the scanner
+	// reported and is absent when it reported nothing; an absent
+	// FixedVersion means no fixed version was named, which Message says in
+	// words.
+	Package          string `json:"package,omitempty"`
+	InstalledVersion string `json:"installedVersion,omitempty"`
+	FixedVersion     string `json:"fixedVersion,omitempty"`
+	License          string `json:"license,omitempty"`
 }
 
 // TestCounts is the executed-test accounting for one suite.
@@ -308,7 +363,48 @@ type SourceStatus struct {
 	FindingsCount int      `json:"findingsCount"`
 	ErrorsCount   int      `json:"errorsCount"`
 	WarningsCount int      `json:"warningsCount"`
+	// Errors and Warnings are this row's own texts, the ones its counts
+	// count, when its producer attributed them. A module that fuses several
+	// tools concatenates every tool's texts into the envelope's errors[] and
+	// warnings[], where nothing says which tool raised which; this is where
+	// it says. Absent when the producer did not attribute them, which is not
+	// the same claim as none: the counts beside them still say how many.
+	Errors   []string `json:"errors,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+	// Omitted is what this tool found and left out of FindingsCount, by
+	// reason. A count of zero findings is the same number whether nothing
+	// was found or everything found was suppressed, and the second is a
+	// different answer to the question a report asks. The warning that
+	// discloses each omission stays in Warnings; this is the same fact as a
+	// number. Absent when the tool omitted nothing it could count.
+	Omitted []Omission `json:"omitted,omitempty"`
 }
+
+// Omission is a number of findings a tool found and left out of its count,
+// and why.
+//
+// Reason is one of:
+//
+//   - "suppressed": removed by a suppression in the scanned repository — an
+//     inline comment such as nosemgrep or gitleaks:allow, or the tool's own
+//     ignore or configuration file. The repository decided.
+//   - "accepted": removed by an acceptance passed to cicd, such as an
+//     accepted vulnerability or a licence allowed by name. The pipeline's
+//     caller decided.
+//
+// The split is the one a producer can always make. Which kind of suppression
+// it was, and where it sits, is in the row's warning.
+type Omission struct {
+	Reason string `json:"reason"`
+	Count  int    `json:"count"`
+}
+
+const (
+	// OmissionSuppressed: removed by a suppression in the scanned repository.
+	OmissionSuppressed = "suppressed"
+	// OmissionAccepted: removed by an acceptance passed to cicd.
+	OmissionAccepted = "accepted"
+)
 
 // RuleSet is the second denominator a finding count needs: Examined says what
 // the tool read, RuleSet says what it read it with.
@@ -361,14 +457,19 @@ type ConcernRollup struct {
 	FindingsCount int       `json:"findingsCount"`
 	ErrorsCount   int       `json:"errorsCount"`
 	WarningsCount int       `json:"warningsCount"`
-	Tools         int       `json:"tools"`
+	// Omitted is what the concern's tools found and left out of
+	// FindingsCount, summed by reason. Without it a concern reads CLEAN with
+	// zero findings while dozens were accepted or suppressed, and the only
+	// sign is a sentence in a shared warnings list.
+	Omitted []Omission `json:"omitted,omitempty"`
+	Tools   int        `json:"tools"`
 }
 
 // ConcernReport is the run seen by question rather than by module.
 //
 // NotAnswered is the half that keeps this from becoming the failure it was
 // built to fix. A reader shown seven concerns can see which seven are there;
-// they cannot see that ten exist, so an absent SAST rollup reads identically
+// they cannot see that eleven exist, so an absent SAST rollup reads identically
 // to a clean one. Listing the unanswered concerns supplies the denominator the
 // list itself cannot.
 //
@@ -393,6 +494,13 @@ type envelope struct {
 	Stage      string      `json:"stage"`
 	Tool       toolInfo    `json:"tool"`
 	Repo       repoContext `json:"repo"`
+
+	// Run names the CI run that assembled this document, and the pull request
+	// head when that is a different commit from Repo.CommitSHA. Written by the
+	// aggregator only, from what its caller stated; nil on module envelopes and
+	// nil when the caller stated nothing, never an empty object. See
+	// RunIdentity.
+	Run *RunIdentity `json:"run,omitempty"`
 
 	TimestampUTC time.Time `json:"timestampUtc"`
 	DurationMS   int64     `json:"durationMs"`

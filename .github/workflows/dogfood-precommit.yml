@@ -7,9 +7,7 @@
 # That closes the chicken-and-egg gap: composite regressions get
 # caught before the tag is cut.
 #
-# Scope: precommit only. The commit composite needs a Dockerfile
-# and cicd ships no container, so commit-pipeline dogfooding is
-# intentionally skipped.
+# Commit runs separately on a nightly schedule in dogfood-commit.yml.
 # ============================================================
 
 name: Dogfood (precommit)
@@ -97,27 +95,7 @@ jobs:
       # these host SDKs are unused and only reduce the storage budget available
       # to the engine and its snapshots.
       - name: Prepare storage for Dagger
-        run: |
-          set -euo pipefail
-          before=$(df --output=avail -B1 / | tail -n 1 | tr -d ' ')
-          echo "Runner disk before cleanup:"
-          df -h /
-          for path in \
-            /usr/local/lib/android \
-            /usr/share/dotnet \
-            /opt/ghc \
-            /usr/local/.ghcup \
-            /usr/share/swift; do
-            if [ -e "$path" ]; then
-              echo "Removing unused host toolchain: $path"
-              sudo rm -rf -- "$path"
-            fi
-          done
-          docker image prune --all --force
-          after=$(df --output=avail -B1 / | tail -n 1 | tr -d ' ')
-          echo "Runner disk after cleanup:"
-          df -h /
-          echo "Reclaimed $(( (after - before) / 1024 / 1024 / 1024 )) GiB for Dagger"
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/prepare-dogfood-storage.sh"
 
       - name: Install Dagger CLI
         uses: ./.github/actions/install-dagger
@@ -138,6 +116,7 @@ jobs:
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           CHANGE_DIFF_FILE: ${{ steps.change-diff.outputs.file }}
           # Approved machine-origin path (design.md "Approved human decisions"
           # #1): only ever set for a pull_request whose actor is exactly
@@ -161,7 +140,9 @@ jobs:
         # two gates. If it trips on a genuine finding, that finding is real
         # and must be fixed or explicitly risk-accepted — not a reason to
         # revert this threshold.
+        shell: bash
         run: |
+          set -euo pipefail
           extra=()
           if [ -n "$DEPENDABOT_ACTIONS_PIN" ]; then
             extra+=(--dependabot-actions-pin)
@@ -173,51 +154,9 @@ jobs:
           # (scripts/ci/write-release-intent.py) precisely so a release passes
           # this gate rather than being exempted from it. Dogfooding it here is
           # what keeps both of those honest.
-          # The four accepted vulnerabilities below are the whole reason
-          # --vuln-accept exists, and this is the file that has to keep them
-          # honest. The first two are otel log exporters at v0.16.0 that
-          # Dagger's codegen writes into every module's go.mod as a `replace`
-          # line and rewrites on every `dagger develop` (measured in CAPS-058:
-          # bumping them to v0.20.0 compiles and vets clean, and the next
-          # codegen run reverted it — so a committed bump would leave go.mod
-          # advertising a version the runtime does not use, which is a green
-          # scan over a dependency that is not in the build).
-          #
-          # Unlike the .trivyignore this replaces, these rows reach the
-          # evidence: the scan still finds them, they leave the counts with a
-          # warnings[] line quoting the reason, and if a Dagger bump fixes
-          # them the acceptance goes UNUSED and says so in the same place.
-          # That is the removal condition — a DAGGER_VERSION bump whose
-          # codegen emits otel >= 1.43.0 makes the first two lines start
-          # complaining, at which point delete them rather than renew them.
-          #
-          # CVE-2026-81872 (GHSA-hjf4-fphr-2h65, published 2026-09-29) is the
-          # third row of the same shape: otel/sdk/log v0.16.0, held there by the
-          # same codegen replace. It has its own removal condition, a codegen
-          # that emits sdk/log >= 0.21.0, because that is where it is fixed.
-          # See CAPS-064.
-          #
-          # CVE-2026-128085 (GHSA-q7gw-24fr-5p69, published 2026-11-13) is the
-          # fourth, and it is narrower than it looks. The advisory names three
-          # packages, otel/sdk, otel/trace and otel/sdk/log, and this line
-          # accepts only the last: the other two are at the fixed v1.47.0 in
-          # every module's go.mod, because the require block and cicd's own
-          # trace replace are cicd's to move and were moved. sdk/log is not,
-          # for the same codegen reason as the three rows above. The Go SDK's
-          # go.mod at Dagger v0.21.11 and on main still carries the v0.16.0
-          # log replace, so a DAGGER_VERSION bump clears nothing today. The
-          # reason names the shape the covered rows must have, fifteen rows
-          # all naming otel/sdk/log, so the "covered N finding(s)" warning is
-          # readable as a regression check for the other two packages. See
-          # specs/lift-the-otel-pins-cicd-owns-before-accepting.md.
-          #
-          # ONE --vuln-accept flag holding ALL acceptances, one per line. Two
-          # flags is what this file shipped with and it did not work: Dagger
-          # exposes a []string parameter as a pflag StringSlice, which CSV-parses
-          # its value, so these two reasons arrived as seven fragments cut at
-          # every comma and the run died on "names no reason". The parameter is
-          # a String now and the newline is the separator; the indentation on the
-          # continuation line is stripped by splitVulnAcceptances.
+          # Share accepted findings with nightly Commit. Keep the whole file
+          # in one flag so each newline separates entries and commas stay in the reasons.
+          vuln_accept=$(<.github/dogfood-vuln-acceptances.txt)
           # Only pass a webhook that exists. A secret this repository never
           # defines still arrives at the composite as a non-nil, empty Secret
           # under `secrets: inherit`, and cicd used to POST a card to "" on
@@ -231,20 +170,23 @@ jobs:
           # an empty --diff used to stand in for both "nothing to scope" and
           # "could not compute", and the gates cannot tell those apart.
           if [ -n "${CHANGE_DIFF_FILE:-}" ]; then extra+=(--diff "$CHANGE_DIFF_FILE"); fi
+          # Name the run in the evidence. A pull_request run scans the merge
+          # commit GitHub synthesised, so the head commit is passed as well —
+          # only on such a run, and only when it differs from what was scanned.
+          if [ -n "${PR_HEAD_SHA:-}" ] && [ "$PR_HEAD_SHA" != "$COMMIT_SHA" ]; then extra+=(--head-sha "$PR_HEAD_SHA"); fi
 
           dagger -m ./src/composites/precommit call run \
             --src . \
             --include go \
             --fail-on MEDIUM \
             --require-intent \
-            --vuln-accept "CVE-2026-39882=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp v0.16.0 is written into every module's go.mod by Dagger's codegen and reverted on every dagger develop, so cicd cannot pin the fix; the exporter talks to the Dagger engine's own telemetry endpoint on the runner, never to a peer a consumer controls, so a hostile OTLP endpoint means an already-compromised engine. Remove on a DAGGER_VERSION bump whose codegen emits otel >= 1.43.0.
-            CVE-2026-81871=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc v0.16.0, same replace line and same codegen ownership as CVE-2026-39882, and the same runner-local telemetry endpoint. Remove on a DAGGER_VERSION bump whose codegen emits otel >= 1.43.0.
-            CVE-2026-81872=go.opentelemetry.io/otel/sdk/log v0.16.0, held by the same codegen replace line as CVE-2026-39882, so cicd cannot pin the fix; the busy-spin needs the export buffer full, and the only exporter is the Dagger engine's own runner-local telemetry endpoint, so the worst case is CPU burned inside one CI run with no data exposed. Remove on a DAGGER_VERSION bump whose codegen emits sdk/log >= 0.21.0.
-            CVE-2026-128085=go.opentelemetry.io/otel/sdk/log v0.16.0, held by the same codegen replace line as CVE-2026-39882, so cicd cannot pin the fix. This accepts the sdk/log rows only, fifteen of them, one per module: otel/sdk and otel/trace, the other two packages the advisory names, are at the fixed v1.47.0 in every module's go.mod, so a covered row naming either of them, or a sixteenth row, is a regression and not something this line accepts. The length-limit bypass lets an attribute of U+FFFD runes outgrow its limit on a log record, and the only log records are the Dagger engine's own telemetry about this run, delivered to the engine on the runner, so the worst case is an oversized attribute inside one CI run's trace with no data leaving it. Remove on a DAGGER_VERSION bump whose codegen emits sdk/log >= 1.47.0." \
+            --vuln-accept "$vuln_accept" \
             --commit-sha "$COMMIT_SHA" \
             --branch "$BRANCH_NAME" \
             --repo-url "$REPO_URL" \
             --run-url "$RUN_URL" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
             "${extra[@]}" \
             export --path ./audit-evidence
 
@@ -281,6 +223,57 @@ jobs:
         with:
           sarif_file: ./audit-evidence/findings.sarif
           category: cicd-precommit-dogfood
+
+      # The run's findings by concern, as an artifact of their own:
+      # concerns/index.json and one small JSON file per concern, each carrying
+      # that concern's findings, the commit and the run. A reader, or an agent,
+      # can fetch one run's findings without the full evidence archive.
+      #
+      # Staged under a concerns/ directory so the downloaded paths match the
+      # `file` entries in index.json; uploading the directory itself would put
+      # its files at the artifact root. The name carries no commit, because on
+      # a pull_request run the commit is a merge commit nobody can derive from
+      # the pull request; the run is linked from the report. `overwrite` lets a
+      # re-run attempt replace the attempt before it, and every file names its
+      # attempt. Uploaded before the report is published, so the report can
+      # name it only when it exists.
+      - name: Stage findings by concern
+        if: always()
+        env:
+          EVIDENCE_DIR: ./audit-evidence
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/cicd-concerns"
+          mkdir -p "$RUNNER_TEMP/cicd-concerns"
+          if [ -f "$EVIDENCE_DIR/concerns/index.json" ]; then
+            cp -R "$EVIDENCE_DIR/concerns" "$RUNNER_TEMP/cicd-concerns/"
+          fi
+
+      - name: Upload findings by concern
+        id: upload-concerns
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: precommit-dogfood-concerns
+          path: ${{ runner.temp }}/cicd-concerns/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
+
+      # Name that artifact in the report, so a reader who has the pull request
+      # comment or the job summary has the way to the files. Only when the
+      # upload produced one: a pointer to an artifact that does not exist reads
+      # exactly like one that does.
+      - name: Name the findings artifact in the report
+        if: always() && steps.upload-concerns.outputs.artifact-id != ''
+        env:
+          CONCERNS_ARTIFACT: precommit-dogfood-concerns
+          REPORT: ./audit-evidence/comment.md
+        run: |
+          set -euo pipefail
+          [ -f "$REPORT" ] || exit 0
+          printf '\n**Findings by concern:** artifact `%s` in this run: `concerns/index.json` and one JSON file per concern. `gh run download %s -R %s -n %s`\n' \
+            "$CONCERNS_ARTIFACT" "$GITHUB_RUN_ID" "$GITHUB_REPOSITORY" "$CONCERNS_ARTIFACT" >> "$REPORT"
 
       - name: Publish job summary
         if: always()

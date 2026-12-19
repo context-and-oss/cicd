@@ -27,8 +27,9 @@ type Evidence struct{}
 //   - sbom.cdx.json           — merged CycloneDX document from sbom/vuln-scan modules
 //   - parts/NN-<module>.json  — each input envelope, byte-for-byte as produced
 //   - parts/index.json        — what parts/ should contain, and what each part said
-//   - concerns/<concern>.json — the run re-indexed by question (sast, sca, …),
-//     as pointers into parts/ rather than copies
+//   - concerns/<concern>.json — the run re-indexed by question (sast, sca, …):
+//     each concern's verdict, its rows pointing into parts/, and its own
+//     findings, traced to the run (see concernrecords.go)
 //   - concerns/index.json     — every concern answered, and every one that was
 //     not — the denominator that stops a missing section reading as a clean one
 //
@@ -69,10 +70,31 @@ func (m *Evidence) Wrap(
 	// Records explicit SKIPPED evidence; repository mode keeps its normal SBOM.
 	// +optional
 	omitSbom bool,
+	// URL of the CI run that produced this evidence. Recorded in
+	// combined-evidence.json's run block.
+	// +optional
+	runUrl string,
+	// The CI system's identifier for the run (GitHub run id, Azure DevOps
+	// build id). Recorded in the run block.
+	// +optional
+	runId string,
+	// The run's 1-based re-run attempt, when the CI system counts them.
+	// Recorded in the run block; 0 means not stated.
+	// +optional
+	runAttempt int,
+	// The pull request head commit, on a pull request run where it differs
+	// from commitSha (the scanned, synthesised merge commit). Recorded in the
+	// run block; commitSha keeps naming the commit that was scanned.
+	// +optional
+	headSha string,
 ) (*dagger.Directory, error) {
 	start := time.Now()
 	if (appId == "") != (len(sourcePaths) == 0) {
 		return nil, fmt.Errorf("app-id and source-paths must be supplied together")
+	}
+	run, err := ciRunIdentity(runUrl, runId, runAttempt, headSha)
+	if err != nil {
+		return nil, err
 	}
 	repo := repoContext{RepoURL: repoUrl, CommitSHA: commitSha, Branch: branch, AppID: appId, SourcePaths: sourcePaths}
 
@@ -125,6 +147,7 @@ func (m *Evidence) Wrap(
 		raws = append(raws, string(data))
 	}
 	combined := buildCombined(moduleName, moduleStage, repo, envs, start)
+	combined.Run = run
 	if appId != "" {
 		combined.Warnings = append(combined.Warnings, "Application scope is caller-declared; complete command scope is not inferred.")
 	}
@@ -132,6 +155,10 @@ func (m *Evidence) Wrap(
 	// Bound the detail list before marshalling, and record the truncation in the
 	// same document it applies to — a reader must not have to know this cap
 	// exists to know whether they are looking at all of it.
+	// The whole merged list, kept before the cap: each concern file takes its
+	// share of it, under its own cap, so a concern the combined cap cut short
+	// is still listed in full in its own file. See concernrecords.go.
+	allFindings := combined.Findings
 	var truncated string
 	combined.Findings, truncated = capFindings(combined.Findings)
 	if truncated != "" {
@@ -221,7 +248,8 @@ func (m *Evidence) Wrap(
 	// The same run, indexed by the question instead of by the producer. Written
 	// after parts/ because every row in it points at a file parts/ just wrote:
 	// an index naming a file that does not exist is worse than no index.
-	concernFiles, concernIdx := buildConcerns(envs, names)
+	concernSummaries, concernSummaryIdx := buildConcerns(envs, names)
+	concernFiles, concernIdx := concernRecords(concernSummaries, concernSummaryIdx, allFindings, repo, run, !omitSbom)
 	for _, entry := range concernIdx.Concerns {
 		name := filepath.Join(concernsDirName, filepath.Base(entry.File))
 		data, err := marshalBundleDoc(name, concernFiles[filepath.Base(entry.File)])

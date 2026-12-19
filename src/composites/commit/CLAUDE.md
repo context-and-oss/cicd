@@ -60,6 +60,9 @@ func (m *Commit) Run(
     verifySecrets bool,         // default false — image live-verified secrets (container only)
     // --- delivery ---
     teamsWebhook *dagger.Secret, runUrl string,
+    // --- run identity (combined-evidence.json `run` block, all optional) ---
+    runId string, runAttempt int,
+    headSha string,             // PR head, only when it differs from commitSha
 ) (*dagger.Directory, error)
 // Returns directory with: combined-evidence.json, findings.sarif, sbom.cdx.json, comment.md
 ```

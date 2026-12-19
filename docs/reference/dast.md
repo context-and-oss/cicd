@@ -71,7 +71,7 @@ checked there.
 
 ## Reusable workflow inputs
 
-`context-and-oss/cicd/.github/workflows/dast.yml@v6.0.1`. Every input is a string
+`context-and-oss/cicd/.github/workflows/dast.yml@v6.5.0`. Every input is a string
 with an empty default unless stated otherwise, and empty means *keep the
 module default* — the same contract `commit.yml` uses, for the zero-value
 reason above.
@@ -129,6 +129,7 @@ a tripped gate fails the calling job.
 | Output | Value | Notes |
 |--------|-------|-------|
 | `evidence-artifact` | `dast-evidence-<mode>-<sha>` | the uploaded artifact. **The mode is in the name**, so a weekly full scan does not overwrite a nightly baseline. 90-day retention |
+| `concerns-artifact` | `dast-concerns-<mode>` | the uploaded [findings-by-concern](./findings-by-concern.md) artifact: `concerns/index.json` and one JSON file per concern, carrying that concern's findings and the run. Empty when nothing was uploaded. |
 | `passed` | `true` \| `false` | `false` also covers a scan that could not run |
 | `findings-count` | integer | total alerts |
 | `findings-by-severity` | compact JSON object | e.g. `{"HIGH":1,"MEDIUM":4}` |
@@ -203,6 +204,7 @@ only ever set in the direction that works.
 | `--evidence` | required | the host file exported from `scan` |
 | `--commit-sha`, `--branch`, `--repo-url` | required | provenance |
 | `--teams-webhook`, `--run-url` | — | notification |
+| `--run-id`, `--run-attempt`, `--head-sha` | — | run identity recorded in `combined-evidence.json`'s `run` block; `--head-sha` only on a pull request run where it differs from `--commit-sha` |
 
 ## Module: `security.scan-web`
 

@@ -89,6 +89,22 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(loaded, adapter.adapt(fixture()))
             self.assertEqual(source.read_text(), raw)
 
+    def test_mutable_tag_adapter_refuses_missing_or_changed_pinned_source(self):
+        for changed in (False, True):
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.prepare(root)
+                if changed:
+                    (root / adapter.MUTABLE_TAG_PATH).write_text(json.dumps(fixture()))
+                output = root / "staged.yaml"
+                output.write_text("stale config")
+                proc = subprocess.run([sys.executable, str(Path(adapter.__file__)),
+                                       "--upstream", str(root), "--output", str(output),
+                                       "--mutable-action-tag"], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 2)
+                self.assertFalse(output.exists())
+                self.assertIn("adaptation failed", proc.stderr)
+
     def test_optional_notice_is_not_required(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

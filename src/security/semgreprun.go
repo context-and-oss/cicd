@@ -240,6 +240,10 @@ if [ -f ` + semgrepPackFiles + ` ]; then
   if [ ! -s ` + semgrepPackErrPath + ` ]; then
     while read -r f d; do
       [ -n "$f" ] || continue
+      if [ "$f" = ` + semgrepMutableTagSource + ` ]; then
+        python3 ` + semgrepGHAAdapterPath + ` --upstream ` + semgrepPackSrc + ` --output "$d/${f##*/}" --mutable-action-tag 2>> ` + semgrepPackErrPath + ` || echo "could not adapt $f" >> ` + semgrepPackErrPath + `
+        continue
+      fi
       { mkdir -p "$d" && cp "` + semgrepPackSrc + `/$f" "$d/"; } 2>> ` + semgrepPackErrPath + ` || echo "could not stage $f" >> ` + semgrepPackErrPath + `
     done < ` + semgrepPackFiles + `
   fi

@@ -99,11 +99,12 @@ func (f *validateFold) addInfraGroup(out string, group infraGroup, mounts []conf
 	for _, v := range remaining {
 		sev := normalizeSeverity(v.Severity)
 		f.violations = append(f.violations, reportViol{
-			Msg:      v.Msg,
-			Severity: string(sev),
-			PolicyID: v.PolicyID,
-			File:     v.Filename,
-			Resource: v.Resource,
+			Msg:            v.Msg,
+			Severity:       string(sev),
+			PolicyID:       v.PolicyID,
+			File:           v.Filename,
+			Resource:       v.Resource,
+			Classification: v.Classification,
 		})
 		f.bySeverity[sev]++
 	}

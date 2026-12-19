@@ -6,7 +6,7 @@
 # The scan still exited 0, so only the SARIF notifications exposed the gap.
 # The fixture also carries a Go lock graph so the Trivy leg has a real target;
 # the assertions stay specifically about the SAST engine's warning and prove
-# it examined all six fixture files, including the three YAML parser targets
+# it examined all seven fixture files, including the three YAML parser targets
 # and unsafe.yml.
 #
 # The workflows are stored as *.yml.fixture so neither this repository's own
@@ -42,14 +42,23 @@ assert not x.get('errors'), x.get('errors')
 warnings = x.get('warnings', [])
 assert not [w for w in warnings if w.startswith('opengrep: PARTIAL SCAN')], warnings
 assert len([w for w in warnings if w.startswith('opengrep: RULE FALLBACK')]) == 1, warnings
-results = [res for run in x['sarifReport']['runs']
-           if 'opengrep' in run['tool']['driver']['name'].lower()
-           for res in run.get('results', [])]
+opengrep_runs = [run for run in x['sarifReport']['runs']
+                 if 'opengrep' in run['tool']['driver']['name'].lower()]
+results = [res for run in opengrep_runs for res in run.get('results', [])]
 hits = [r for r in results if r['ruleId'].endswith('cicd.yaml.github-actions.security.gha-curl-pipe-shell')]
 assert len(hits) == 2, [r['ruleId'] for r in results]
+rule_id = 'yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag'
+refs = [r for r in results if r['ruleId'] == rule_id]
+levels = [rule['defaultConfiguration']['level'] for run in opengrep_runs
+          for rule in run['tool']['driver'].get('rules', []) if rule['id'] == rule_id]
+assert levels and set(levels) == {'warning'}, levels
+locations = [r['locations'][0]['physicalLocation'] for r in refs]
+assert sorted(loc['region']['startLine'] for loc in locations) == [8, 9], refs
+assert all(loc['artifactLocation']['uri'] == '.github/workflows/action-refs.yml' for loc in locations), refs
+assert len([w for w in warnings if w.startswith('opengrep: RULE COMPATIBILITY')]) == 1, warnings
 og = next(s for s in x['sources'] if s['tool'] == 'opengrep')
-assert og['examined']['unit'] == 'files' and og['examined']['count'] == 6, og['examined']
+assert og['examined']['unit'] == 'files' and og['examined']['count'] == 7, og['examined']
 zz = next(s for s in x['sources'] if s['tool'] == 'zizmor')
-assert zz['examined']['count'] == 4 and zz['examined'].get('total') == 4, zz['examined']
+assert zz['examined']['count'] == 5 and zz['examined'].get('total') == 5, zz['examined']
 PY
 echo "opengrep-github-actions smoke: ok"

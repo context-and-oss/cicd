@@ -845,10 +845,13 @@ def check_workflow_actions_trusted(inv: Inventory) -> list[str]:
     third_party_allowed entry with a reason, which forces whoever adds one to
     confirm the policy actually permits it. Local actions (`./...`) and
     same-repository reusable workflows are always permitted by GitHub and need
-    no declaration.
+    no declaration. Workflow-commit references (`$/...`) are accepted only
+    for declared action manifests in the repository tree.
     """
     problems: list[str] = []
     allowed = {name for name, _reason in inv.workflow_third_party_actions}
+    local_manifests = set(inv.surface_groups.get("local_actions", ()))
+    root = inv.root.resolve()
     for rel in inv.group_paths(inv.workflow_surface_groups):
         path = inv.root / rel
         if not path.is_file():
@@ -859,7 +862,22 @@ def check_workflow_actions_trusted(inv: Inventory) -> list[str]:
             # workflows document their own call site in a `#  uses:` comment.
             if not (stripped.startswith("uses:") or stripped.startswith("- uses:")):
                 continue
-            ref = stripped.split("uses:", 1)[1].split("#", 1)[0].strip()
+            value = stripped.split("uses:", 1)[1].strip()
+            if value.startswith("$/"):
+                ref = re.split(r"\s+#", value, maxsplit=1)[0].rstrip()
+                if re.fullmatch(r"\$/\.github/actions/[A-Za-z0-9_-]+", ref):
+                    for filename in ("action.yml", "action.yaml"):
+                        manifest = f"{ref[2:]}/{filename}"
+                        path_to_manifest = root / manifest
+                        if (manifest in local_manifests and path_to_manifest.is_file()
+                                and path_to_manifest.resolve() == path_to_manifest):
+                            break
+                    else:
+                        problems.append(f"{rel}:{lineno}  '{ref}' has no declared local action manifest")
+                else:
+                    problems.append(f"{rel}:{lineno}  '{ref}' is not a literal $/.github/actions/<action> reference")
+                continue
+            ref = value.split("#", 1)[0].strip()
             if not ref or ref.startswith("./") or ref.startswith("docker://"):
                 continue
             owner, _, rest = ref.partition("/")

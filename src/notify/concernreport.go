@@ -38,6 +38,7 @@ var concernLabels = map[Concern]string{
 	ConcernLint:     "Lint",
 	ConcernTests:    "Tests",
 	ConcernCoverage: "Coverage",
+	ConcernIntent:   "Intent",
 }
 
 // unclassifiedLabel names the rollup over rows whose producer declared no
@@ -97,7 +98,7 @@ func writeConcernSummary(sb *strings.Builder, rep *ConcernReport) {
 // half of the section that stops the other half from misleading.
 //
 // A reader shown seven concerns can see which seven are there; they cannot see
-// that ten exist, so an absent SAST row reads exactly like a clean one. This
+// that eleven exist, so an absent SAST row reads exactly like a clean one. This
 // supplies the denominator the table cannot.
 //
 // The wording is careful and the care is the point. Nothing in this pipeline

@@ -162,6 +162,20 @@ func trivyFindings(doc *trivyNativeDoc) []Finding {
 				Rule:         v.VulnerabilityID,
 				Message:      trivyFindingMessage(v),
 				ArtifactPath: trivyFindingPath(res.Target, v),
+				// The same three facts the message spells out, as fields, so
+				// a reader does not parse them back out of English.
+				Package:          v.PkgName,
+				InstalledVersion: v.InstalledVersion,
+				FixedVersion:     v.FixedVersion,
+				// A known vulnerability in a resolved package is a security
+				// finding by what the scan is.
+				Category:             categorySecurity,
+				ClassificationSource: sourceProducer,
+				// Every vulnerability row is a dependency finding, whichever
+				// scope it was found in. Said on the row because the
+				// envelopes that carry these also carry secrets and SAST runs
+				// and declare no single concern of their own.
+				Concern: ConcernSCA,
 			})
 		}
 	}
