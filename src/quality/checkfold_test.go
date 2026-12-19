@@ -19,30 +19,27 @@ func legEnvelope(tool string, passed bool, outcome Outcome) *envelope {
 	return &envelope{Tool: toolInfo{Name: tool}, Passed: passed, Outcome: outcome}
 }
 
-// A tree with no marker file lints nothing and tests nothing. That is
-// disclosed in warnings[] and the envelope passes with no outcome at all —
-// not CLEAN, which would be the claim that every leg ran and found nothing.
-func TestCheckFoldNoLanguageIsAWarnedPassWithNoOutcome(t *testing.T) {
-	f := newCheckFold(nil, []string{"detect: looked at 3 levels"})
-	if len(f.Warnings) != 2 || f.Warnings[0] != "detect: looked at 3 levels" {
-		t.Fatalf("detection warnings are seeded first, then the no-language disclosure: %v", f.Warnings)
+func TestNoLanguageIsANonRun(t *testing.T) {
+	for _, th := range []Severity{SeverityHigh, SeverityNone} {
+		f := newCheckFold(nil, []string{"detection diagnostic"})
+		env := buildCheckEnvelope(f, nil, checkRepo(), th, time.Now())
+		if env.Passed || env.Outcome != OutcomeError || len(env.Errors) != 1 || !strings.Contains(env.Errors[0], "NO LANGUAGE DETECTED") || len(env.Warnings) != 1 || len(env.Sources) != 0 || env.SARIFReport != nil {
+			t.Fatalf("unusable result at %s: %+v", th, env)
+		}
 	}
-	if !strings.Contains(f.Warnings[1], "NO LANGUAGE DETECTED") {
-		t.Fatalf("no-language disclosure missing: %v", f.Warnings)
-	}
-	f.foldCoverage(nil, false, 80, 0)
-	env := buildCheckEnvelope(f, nil, checkRepo(), SeverityHigh, time.Now())
-	if !env.Passed {
-		t.Fatalf("no work is a disclosed pass, got errors %v", env.Errors)
-	}
-	if env.Outcome != "" {
-		t.Fatalf("no leg means no outcome, got %q", env.Outcome)
-	}
-	if len(env.Sources) != 0 || len(env.Languages) != 0 {
-		t.Fatalf("no rows and no languages, got %+v / %v", env.Sources, env.Languages)
-	}
-	if env.SARIFReport != nil {
-		t.Fatalf("no SARIF document must stay omitted, got %s", env.SARIFReport)
+}
+
+func TestNativeSuccessRequiresExecutedTests(t *testing.T) {
+	for _, counts := range []*TestCounts{nil, {}, {Total: 3, Skipped: 3}, {Total: 2, Passed: 1, Skipped: 1}} {
+		f := newCheckFold([]string{"go"}, nil)
+		e := legEnvelope("go-test", true, OutcomeClean)
+		e.Tests = counts
+		f.addTest("go", e, true, nil)
+		env := buildCheckEnvelope(f, []string{"go"}, checkRepo(), SeverityNone, time.Now())
+		want := counts != nil && counts.Passed > 0
+		if env.Passed != want || env.Sources[0].Passed != want || (!want && (env.Outcome != OutcomeError || len(env.Errors) == 0)) {
+			t.Fatalf("counts %+v: %+v", counts, env)
+		}
 	}
 }
 
@@ -148,7 +145,9 @@ func TestCheckFoldFindingsAreGatedByThresholdOnly(t *testing.T) {
 func TestCheckFoldCoverageGateThatCouldNotMeasureIsANonRun(t *testing.T) {
 	f := newCheckFold([]string{"dotnet"}, nil)
 	f.addLint("dotnet", legEnvelope("dotnet-format", true, OutcomeClean), true, nil)
-	f.addTest("dotnet", legEnvelope("dotnet-test", true, OutcomeClean), true, nil)
+	suite := legEnvelope("dotnet-test", true, OutcomeClean)
+	suite.Tests = &TestCounts{Total: 1, Passed: 1}
+	f.addTest("dotnet", suite, true, nil)
 	f.foldCoverage([]string{"dotnet"}, false, 60, 0)
 	if f.AllRan {
 		t.Fatal("an unmeasured gate is a non-run")
@@ -324,5 +323,28 @@ func TestCheckFoldRowsCarryTheirOwnTexts(t *testing.T) {
 	}
 	if !reflect.DeepEqual(rowErrs, f.Errs) || !reflect.DeepEqual(rowWarns, f.Warnings) {
 		t.Errorf("rows carry %v / %v, envelope %v / %v", rowErrs, rowWarns, f.Errs, f.Warnings)
+	}
+}
+
+func TestNativeBaseline(t *testing.T) {
+	for _, tc := range []struct {
+		name, base, verdict string
+		warn, pass          bool
+	}{
+		{"seed", "", ratchetSkipNoBaseline, false, true},
+		{"boundary", `{"coverageByLanguage":{"go":51}}`, ratchetPass, false, true},
+		{"drop", `{"coverageByLanguage":{"go":52}}`, ratchetFail, false, false},
+		{"warn", `{"coverageByLanguage":{"go":52}}`, ratchetSkipWarnMode, true, true},
+		{"missing language", `{"coverageByLanguage":{"node":45}}`, ratchetFail, false, false},
+		{"null", `{"coverageByLanguage":{"go":null}}`, ratchetFail, false, false},
+		{"out of range", `{"coverageByLanguage":{"go":101}}`, ratchetFail, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := &envelope{Passed: true, Outcome: OutcomeClean, CoverageByLanguage: map[string]float64{"go": 50}, Sources: []SourceStatus{{Passed: true, Outcome: OutcomeClean}}}
+			applyNativeBaseline(env, baselineDoc{Present: tc.base != "", Raw: tc.base}, 1, tc.warn)
+			if env.Passed != tc.pass || env.CoverageRatchet != tc.verdict || (!tc.pass && (env.Outcome != OutcomeFailed || len(env.Errors) == 0 || env.Sources[1].Passed)) {
+				t.Fatalf("result %+v", env)
+			}
+		})
 	}
 }

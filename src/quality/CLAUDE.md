@@ -19,6 +19,10 @@ func (m *Quality) Check(
     nugetToken *dagger.Secret,
     minCoverage float64,    // 0 disables the coverage gate (default 0)
     coverageMinLines int,   // skip the gate below this many coverable lines
+    baseline *dagger.File,  // previous measured evidence
+    tolerance float64,      // allowed percentage point drop (default 1)
+    noCoverageDrop bool,    // explicit zero for generated clients
+    coverageGate string,    // gate or warn
     lintOnly bool,          // skip the per-language test step (BYO test, ADR-002)
 ) (*dagger.File, error)     // evidence.json
 ```
@@ -41,6 +45,8 @@ dagger -m ./src/quality call check \
 
 - `main.go` — `Check()`: the container calls only — it detects, runs each
   language's lint and test leg, and hands the results to the fold below
+- `appinventory.go`, `inventory.go` and `inventory.cjs` — resolve the selected
+  Node and .NET project dependencies and emit application CycloneDX evidence
 - `checkinputs.go` — **untagged**: `validateCheckInputs()`, the three refusals
   `Check` makes before any container runs, in the order it makes them
 - `checkfold.go` — **untagged**: `checkFold` (`addLint`, `addTest`,
@@ -117,7 +123,7 @@ dagger -m ./src/quality call check \
 - `byotestfold.go` — **untagged**: `legOutcome`, `byoTestFold` (`addLeg` files
   one leg's result: rows, prefixed lines, coverage keyed by language, the
   per-leg report and the .NET scope sentence), `baselineDoc` and
-  `buildTestEnvelope()` (unwitnessed languages, the fail-open baseline parse,
+  `buildTestEnvelope()` (unwitnessed languages, baseline validation and missing-language checks,
   the ratchet, the verdict). A leg that did not run fails at every threshold;
   a ratchet regression folds in as FAILED
 - `testlegs.go` — the `--test-legs` document, the coverage fold and the

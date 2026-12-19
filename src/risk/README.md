@@ -61,7 +61,7 @@ dagger -m github.com/context-and-oss/cicd/src/risk@v6.5.3 call validate \
   --source=. --fail-on=HIGH \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path=./evidence.json || exit 1
-jq -e '.passed == true' ./evidence.json >/dev/null || exit 1
+jq -e -s 'length == 1 and .[0].passed == true' ./evidence.json >/dev/null || exit 1
 
 # Render a markdown report (inspection, not a gate)
 dagger -m github.com/context-and-oss/cicd/src/risk@v6.5.3 call report --source . export --path risk-report.md

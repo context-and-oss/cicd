@@ -124,12 +124,9 @@ func (m *Commit) Run(
 	// commas. See src/security/vulnallow.go.
 	// +optional
 	vulnAccept string,
-	// Not forwarded in application mode (--app-id): that path runs ScanSource
-	// code-only and ScanArchive artifact-only, so no vulnerability leg runs and
-	// there is nothing to accept. Forwarding it there would warn UNUSED on
-	// every app run.
-	// Glob patterns whose license declarations are reported but not judged
-	// against the policy, e.g. "docs/**". It narrows scope, never findings.
+	// Glob patterns whose source declarations are reported but not judged
+	// against the policy. In app mode these patterns apply only to source
+	// files. The dependency inventory has no source-file paths.
 	// +optional
 	licenseExclude []string,
 	// Read licenses from source headers and LICENSE files as well as from
@@ -258,10 +255,10 @@ func (m *Commit) Run(
 	}
 	if err := appModeRefusal(appModeInputs{
 		appID: appId, sourcePathCount: len(sourcePaths), lintLegs: lintLegs,
-		testCmd: testCmd, hasBaseline: baseline != nil, hasTeamsWebhook: teamsWebhook != nil,
+		testCmd: testCmd, hasTeamsWebhook: teamsWebhook != nil,
 		includeCount: len(include), minCoverage: minCoverage, coverageMinLines: coverageMinLines,
-		coveragePath: coveragePath, tolerance: tolerance, coverageGate: coverageGate,
-		licenseExclude: len(licenseExclude), licenseFull: licenseFull, verifySecrets: verifySecrets,
+		coveragePath: coveragePath,
+		licenseFull:  licenseFull, verifySecrets: verifySecrets,
 		nodeProjectLimit: nodeProjectLimit,
 	}); err != nil {
 		return nil, err
@@ -276,11 +273,11 @@ func (m *Commit) Run(
 		if err != nil {
 			return nil, err
 		}
-		return runApp(ctx, src, config, appRunOptions{artifact: artifact, failOn: failOn, sastRulesets: sastRulesets,
+		return runApp(ctx, src, config, appRunOptions{baseline: baseline, tolerance: tolerance, coverageGate: coverageGate, artifact: artifact, failOn: failOn, sastRulesets: sastRulesets,
 			commitSha: commitSha, branch: branch, repoUrl: repoUrl,
 			buildCmd: buildCmd, outputPath: outputPath, toolchainImage: toolchainImage,
 			npmFeedURL: npmFeedUrl, npmFeedRouting: npmFeedRouting, npmToken: npmToken, nugetFeedURL: nugetFeedUrl, nugetToken: nugetToken,
-			licenseGate: licenseGate, licenseAllow: licenseAllow, parallelism: parallelism, prepared: prepared, prepareLanguage: prepareLanguage, prepareTestLabel: prepareTestLabel, runURL: runUrl, runID: runId, runAttempt: runAttempt, headSHA: headSha,
+			licenseGate: licenseGate, licenseAllow: licenseAllow, licenseExclude: licenseExclude, parallelism: parallelism, prepared: prepared, prepareLanguage: prepareLanguage, prepareTestLabel: prepareTestLabel, runURL: runUrl, runID: runId, runAttempt: runAttempt, headSHA: headSha,
 			archiveGitleaksConfig: archiveGitleaksConfig, archiveGitleaksIgnore: archiveGitleaksIgnore})
 	}
 	// Source gate: every code check runs for every shape via one stage-2 call.
@@ -328,6 +325,7 @@ func (m *Commit) Run(
 			CoveragePath:     coveragePath,
 			Baseline:         baseline,
 			Tolerance:        tolerance,
+			NoCoverageDrop:   tolerance == 0,
 			CoverageGate:     coverageGate,
 			LicenseGate:      licenseGate,
 			LicenseAllow:     licenseAllow,

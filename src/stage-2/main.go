@@ -117,6 +117,9 @@ func (m *Stage2) Run(
 	// Allowed per-language coverage drop (percentage points) before the ratchet trips.
 	// +default=1.0
 	tolerance float64,
+	// Override tolerance with zero. Generated clients omit zero-valued optional numbers.
+	// +optional
+	noCoverageDrop bool,
 	// Ratchet mode: "gate" fails the envelope on a tripped ratchet, "warn" only warns.
 	// +default="gate"
 	coverageGate string,
@@ -203,6 +206,10 @@ func (m *Stage2) Run(
 		return nil, err
 	}
 
+	nativeBaseline := baseline
+	if byoTest {
+		nativeBaseline = nil
+	}
 	qualityEvidence := dag.Quality().Check(
 		src, commitSha, branch, repoUrl,
 		dagger.QualityCheckOpts{
@@ -216,6 +223,10 @@ func (m *Stage2) Run(
 			MinCoverage:      minCoverage,
 			CoverageMinLines: coverageMinLines,
 			LintOnly:         byoTest,
+			Baseline:         nativeBaseline,
+			Tolerance:        tolerance,
+			NoCoverageDrop:   noCoverageDrop || tolerance == 0,
+			CoverageGate:     coverageGate,
 			NodeProjectLimit: nodeProjectLimit,
 			Prepared:         prepared,
 			PreparedLanguage: preparedLanguage,
@@ -239,6 +250,7 @@ func (m *Stage2) Run(
 				CoveragePath:      coveragePath,
 				Baseline:          baseline,
 				Tolerance:         tolerance,
+				NoCoverageDrop:    noCoverageDrop || tolerance == 0,
 				CoverageGate:      coverageGate,
 				ToolchainImage:    toolchainImage,
 				Include:           include,

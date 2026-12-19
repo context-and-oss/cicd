@@ -85,7 +85,12 @@ dagger -m ./src/composites/precommit call run --src "$fixtures/unsafe" \
   export --path "$work/precommit"
 for pipeline in commit precommit; do
   jq -e '.passed == false and ([.errors[]?] | length == 0)
+    and (.testsByLanguage.go.passed == 1 and .testsByLanguage.go.failed == 0)
     and ([.findings[]? | select(.rule | endswith("dom-text-to-html"))] | length == 4)' \
-    "$work/$pipeline/combined-evidence.json" >/dev/null
+    "$work/$pipeline/combined-evidence.json" >/dev/null || {
+      echo "$pipeline expected one passing Go test, four findings and no execution errors" >&2
+      jq '{passed, errorCount: (.errors | length), testsByLanguage, findingsCount}' "$work/$pipeline/combined-evidence.json" >&2
+      exit 1
+    }
 done
 printf '%s\n' 'Inline JavaScript SAST smoke: OK'

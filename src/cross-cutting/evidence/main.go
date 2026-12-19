@@ -136,6 +136,20 @@ func buildCombined(modName, stage string, repo repoContext, envs []*envelope, st
 	// alternative is a combined envelope reporting CLEAN over a run where one
 	// module never said what it found.
 	combined.Outcome = sourcesOutcome(combined.Sources)
+	allSkipped := true
+	for _, row := range combined.Sources {
+		if row.Outcome != OutcomeSkipped {
+			allSkipped = false
+			break
+		}
+	}
+	if allSkipped {
+		combined.Passed = false
+		combined.Errors = append(combined.Errors, "no checks ran: supply at least one executed evidence part")
+		if len(combined.Sources) == 0 {
+			combined.Outcome = OutcomeError
+		}
+	}
 	// Sources again, folded by the question each row answers, so a consumer
 	// holding only this file can say "SAST clean, SCA failed" without a table
 	// mapping scanners to modules. Folded here rather than in notify because
@@ -785,8 +799,14 @@ func envelopeRows(e *envelope) []SourceStatus {
 	if len(e.Sources) > 0 {
 		return e.Sources
 	}
+	var elapsed *int64
+	if e.DurationMS > 0 {
+		ms := e.DurationMS
+		elapsed = &ms
+	}
 	return []SourceStatus{{
 		ModuleName: e.ModuleName,
+		DurationMS: elapsed,
 		Stage:      e.Stage,
 		Tool:       e.Tool.Name,
 		Passed:     e.Passed,

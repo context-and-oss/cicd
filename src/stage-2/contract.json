@@ -12,6 +12,7 @@
     { "name": "coveragePath",   "type": "String", "required": false },
     { "name": "baseline",       "type": "File",   "required": false },
     { "name": "tolerance",      "type": "Float",  "required": false, "default": "1.0" },
+    { "name": "noCoverageDrop", "type": "Boolean", "required": false },
     { "name": "coverageGate",   "type": "String", "required": false, "default": "gate" },
     { "name": "toolchainImage", "type": "String", "required": false },
     { "name": "requireIntent",  "type": "Boolean", "required": false },

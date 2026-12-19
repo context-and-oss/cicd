@@ -6,7 +6,7 @@ A Deployable Module is the fundamental building block of Continuous Delivery.
 
 It represents the discrete body of work that is built, tested, and delivered as a cohesive whole.
 
-![Deployable Module Legend](../../../assets/branching/legend-deployable-module.drawio.png){width=150}
+![Deployable Module Legend](../../../assets/branching/legend-deployable-module.drawio.png)
 
 ---
 

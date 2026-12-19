@@ -176,7 +176,7 @@ jobs:
             --commit-sha="$GITHUB_SHA" --branch="$GITHUB_REF_NAME" \
             --repo-url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             export --path ./dast-evidence
-          jq -e '.passed == true' ./dast-evidence/combined-evidence.json > /dev/null
+          jq -e -s 'length == 1 and .[0].passed == true' ./dast-evidence/combined-evidence.json > /dev/null
 
       - name: Upload evidence
         if: always()
@@ -222,7 +222,7 @@ dagger -m github.com/context-and-oss/cicd/src/composites/dast@v6.5.3 call packag
   --evidence=./dast-scan.json \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path ./dast-evidence
-jq -e '.passed == true' ./dast-evidence/combined-evidence.json > /dev/null
+jq -e -s 'length == 1 and .[0].passed == true' ./dast-evidence/combined-evidence.json > /dev/null
 ```
 
 `--api-spec-path` is a path **on the running app** — cicd fetches it from the
@@ -247,7 +247,7 @@ dagger -m github.com/context-and-oss/cicd/src/composites/dast@v6.5.3 call packag
   --evidence=./dast-scan.json \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path ./dast-evidence
-jq -e '.passed == true' ./dast-evidence/combined-evidence.json > /dev/null
+jq -e -s 'length == 1 and .[0].passed == true' ./dast-evidence/combined-evidence.json > /dev/null
 ```
 
 cicd builds the image from your Dockerfile, runs it as a service, probes

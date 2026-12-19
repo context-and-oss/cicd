@@ -328,3 +328,16 @@ func TestMergeLegTestCountsWithholdsPartialSameLanguageTotal(t *testing.T) {
 		t.Fatalf("node counts = %+v, want absent — 684 plus an unknown number is not 684 total", got["node"])
 	}
 }
+
+func TestBYOGoPackageSummaryIsNotAZeroCount(t *testing.T) {
+	for _, output := range []string{"ok  example.com/app 0.1s", "?    example.com/lib [no test files]\nok  example.com/app (cached)", "--- custom banner"} {
+		if got, ok := parseBYOTestCounts("go", output); ok {
+			t.Errorf("claimed counts %v from %q", got, output)
+		}
+	}
+	for _, output := range []string{"?    example.com/lib [no test files]", "ok   example.com/app 0.1s [no tests to run]"} {
+		if got, ok := parseBYOTestCounts("go", output); !ok || got.Total != 0 {
+			t.Errorf("missed empty suite in %q", output)
+		}
+	}
+}

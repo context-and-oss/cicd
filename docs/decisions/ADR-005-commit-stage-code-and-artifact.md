@@ -152,11 +152,9 @@ naming the five build/scan steps that were skipped and stating that the
 `sbom.cdx.json` in the same audit directory describes source lockfiles rather
 than a deployable.
 
-Warned, not failed, for the reason `quality: NO LANGUAGE DETECTED` is a warning:
-a library or an infra/config repository genuinely has nothing deployable — that
-is the case `none` was added for — and `--fail-on NONE` deliberately does not
-suppress a non-run, so a failure here would be a permanent red with no remedy
-available to the consumer. This is disclosure, not gating.
+A library can deliberately select `none` and still run its required source
+checks. That choice is distinct from failing to discover any applicable
+language in a requested quality check, which now fails even at `NONE`.
 
 What this amendment does **not** do: it does not give a multi-artifact repository
 a shape that fits. `--artifact` still describes at most one artifact, and a

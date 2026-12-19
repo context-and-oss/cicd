@@ -1,7 +1,16 @@
 # ADR-003: File-less coverage ratchet
 
 ## Status
-Accepted
+Accepted with the following amendment.
+
+## Amendment for native and application coverage
+
+The [current lookup rules](../reference/index.md#evidence-envelope-fields-coverageratchet)
+supersede the original workflow and skip rules below. Native tests, witnessed
+commands and app legs share one comparison. No prior measurement allows
+bootstrap. A supplied but unreadable baseline, a lost language or a drop
+beyond tolerance fails a gated comparison. The updated GitHub and Azure
+starters run precommit on default-branch pushes to seed their own history.
 
 ## Context
 "Coverage must go up" as a strict monotonic gate is a footgun: deleting

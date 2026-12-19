@@ -6,7 +6,7 @@
 
 What "Live" means depends on the module type: a production environment for services, or an artifact registry for libraries.
 
-![Live Legend](../../../assets/branching/legend-live.drawio.png){width=150}
+![Live Legend](../../../assets/branching/legend-live.drawio.png)
 
 ---
 

@@ -106,16 +106,17 @@ func TestAnUnsetOutcomeIsAbsentFromTheWire(t *testing.T) {
 	}
 }
 
-// A run with no source envelopes at all folds to unset, not CLEAN. combine.yml
-// can produce one: every module skipped, nothing to aggregate. Reporting CLEAN
-// there is the "absent evidence read as clean evidence" defect exactly.
+// Missing inputs yield ERROR. Explicit skips retain SKIPPED. Neither passes.
 func TestNoSourcesIsNotACleanRun(t *testing.T) {
-	combined := buildCombined("cross-cutting/evidence", "cross-cutting", repoContext{}, nil, time.Now())
-	if got := combined.Outcome; got != "" {
-		t.Fatalf("combined.Outcome = %q over zero envelopes, want unset", got)
+	for _, envs := range [][]*envelope{nil, {{Passed: true, Outcome: OutcomeSkipped}}} {
+		combined := buildCombined("cross-cutting/evidence", "cross-cutting", repoContext{}, envs, time.Now())
+		if combined.Passed || len(combined.Errors) == 0 || (combined.Outcome != OutcomeError && combined.Outcome != OutcomeSkipped) {
+			t.Fatalf("empty or entirely skipped bundle: %+v", combined)
+		}
 	}
-	if !combined.Passed {
-		t.Fatal("combined.Passed changed for the empty case; this field must not move the gate")
+	mixed := buildCombined("evidence", "stage", repoContext{}, []*envelope{{Passed: true, Outcome: OutcomeSkipped}, {Passed: true, Outcome: OutcomeClean}}, time.Now())
+	if !mixed.Passed {
+		t.Fatalf("a real check with an optional skip: %+v", mixed)
 	}
 }
 

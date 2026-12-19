@@ -129,6 +129,26 @@ expect_verdict "quality: Go control" true "$work/q-go-control.json" -- \
   -m ./src/quality call check --src ./testdata/go-app --include go --fail-on NONE "${ctx[@]}"
 
 # ---------------------------------------------------------------------------
+# Successful tool exits can also be non-runs. Exercise the default path,
+# then prove an existing measurement cannot silently disappear.
+# ---------------------------------------------------------------------------
+mkdir -p "$work/docs-only" "$work/no-tests"
+echo "Read me" >"$work/docs-only/README.md"
+echo "module example.org/sample" >"$work/no-tests/go.mod"
+echo "package sample" >"$work/no-tests/sample.go"
+for tree in docs-only no-tests; do
+  expect_verdict "quality: $tree" false "$work/$tree.json" -- \
+    -m ./src/quality call check --src "$work/$tree" --fail-on NONE "${ctx[@]}"
+  jq -e '.outcome == "ERROR" and (.errors | length > 0)' "$work/$tree.json" >/dev/null ||
+    fail "quality: $tree missing a non-run explanation"
+done
+printf '{"coverageByLanguage":{"python":75}}\n' >"$work/previous.json"
+expect_verdict "quality: measured language lost" false "$work/q-lost.json" -- \
+  -m ./src/quality call check --src ./testdata/go-app --baseline "$work/previous.json" "${ctx[@]}"
+jq -e '.coverageRatchet == "fail" and .coverageByLanguage.go != null and .coverageBaselineByLanguage.python == 75' \
+  "$work/q-lost.json" >/dev/null || fail "quality: disjoint measurements did not fail the ratchet"
+
+# ---------------------------------------------------------------------------
 # risk.Validate — a findings.json that is not a scan's output. `null` used to
 # pass as a review that found nothing.
 # ---------------------------------------------------------------------------

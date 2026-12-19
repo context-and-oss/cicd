@@ -29,3 +29,20 @@ func TestValidatePrecommitInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestPrecommitPreparationKeepsCallerStateSeparate(t *testing.T) {
+	for _, overrides := range [][3]string{{"npm ci", "node", ""}, {"", "node", ""}, {"", "", "web"}} {
+		if err := validatePrecommitPreparation(true, overrides[0], overrides[1], "node:22", overrides[2], "npm test", ""); err == nil {
+			t.Errorf("accepted mixed inputs: %q", overrides)
+		}
+	}
+	if err := validatePrecommitPreparation(true, "", "", "node:22", "", "npm test", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePrecommitPreparation(false, "npm ci", "node", "node:22", "", "npm test", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePrecommitPreparation(false, "npm ci", "node", "node:22", "", "", ""); err == nil {
+		t.Fatal("prepared tests without an explicit test command")
+	}
+}

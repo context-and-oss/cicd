@@ -73,8 +73,7 @@ func runTrivyLicenseSbom(ctx context.Context, sbom *dagger.File) (json.RawMessag
 	if msg := sbomInputError(raw); msg != "" {
 		return nil, fmt.Errorf("%s", msg)
 	}
-	args := trivyLicenseScanArgs(false, "/sbom/bom.json")
-	args[1] = "sbom"
+	args := trivySbomLicenseArgs("/sbom/bom.json")
 	ctr := dag.Container().From(trivyImage).
 		WithMountedCache(trivyCachePath, dag.CacheVolume(trivyCacheVolume)).
 		WithMountedFile("/sbom/bom.json", sbom).WithExec(args)

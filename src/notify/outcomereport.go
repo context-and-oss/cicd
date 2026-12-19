@@ -116,6 +116,17 @@ func headline(env *envelope) string {
 			return fmt.Sprintf("%s · ⚠️ %s %s reported", gate, humanCount(n), noun)
 		}
 		return gate
+	case OutcomeSkipped:
+		// A skipped optional row outranks clean rows in the aggregate.
+		// Distinguish that case from a whole run with no executed checks.
+		var clean, skipped bool
+		for _, row := range env.Sources {
+			clean = clean || row.Outcome == OutcomeClean
+			skipped = skipped || row.Outcome == OutcomeSkipped
+		}
+		if clean && skipped {
+			return gate + " · ⏭️ some checks skipped"
+		}
 	case OutcomeClean:
 		if env.Passed {
 			return gate
@@ -211,10 +222,17 @@ func writeSourceTable(sb *strings.Builder, sources []SourceStatus) {
 		return
 	}
 	sb.WriteString("\n**What each tool found:**\n\n")
-	sb.WriteString("| Tool | Outcome | Examined | Findings | Errors | Warnings |\n")
-	sb.WriteString("|------|---------|----------|---------:|-------:|---------:|\n")
+	var header, align string
 	for _, s := range sources {
-		fmt.Fprintf(sb, "| %s | %s | %s | %s | %s | %s |\n",
+		if s.DurationMS != nil {
+			header, align = " Duration |", "---------:|"
+			break
+		}
+	}
+	fmt.Fprintf(sb, "| Tool | Outcome | Examined | Findings | Errors | Warnings |%s\n", header)
+	fmt.Fprintf(sb, "|------|---------|----------|---------:|-------:|---------:|%s\n", align)
+	for _, s := range sources {
+		fmt.Fprintf(sb, "| %s | %s | %s | %s | %s | %s |",
 			cellOrDash(escapeCell(sourceLabel(s))),
 			escapeCell(rowOutcomeLabel(s.Outcome, s.Examined)),
 			escapeCell(examinedCell(s.Examined)),
@@ -222,6 +240,17 @@ func writeSourceTable(sb *strings.Builder, sources []SourceStatus) {
 			humanCount(s.ErrorsCount),
 			humanCount(s.WarningsCount),
 		)
+		if header != "" {
+			value := "not measured"
+			if s.DurationMS != nil {
+				value = formatDuration(*s.DurationMS)
+				if *s.DurationMS == 0 {
+					value = "<1 ms"
+				}
+			}
+			fmt.Fprintf(sb, " %s |", value)
+		}
+		sb.WriteByte('\n')
 	}
 }
 

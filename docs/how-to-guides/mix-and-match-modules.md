@@ -50,7 +50,7 @@ dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-source \
   export --path ./out/evidence-security.json
 
 for f in ./out/evidence-quality.json ./out/evidence-security.json; do
-  jq -e '.passed == true' "$f" > /dev/null
+  jq -e -s 'length == 1 and .[0].passed == true' "$f" > /dev/null
 done
 ```
 
@@ -93,7 +93,7 @@ dagger -m github.com/context-and-oss/cicd/src/risk@v6.5.3 call validate \
   --branch "$BRANCH" \
   --repo-url "$REPO_URL" \
   export --path ./out/evidence-risk.json
-jq -e '.passed == true' ./out/evidence-risk.json > /dev/null
+jq -e -s 'length == 1 and .[0].passed == true' ./out/evidence-risk.json > /dev/null
 ```
 
 ## Split source and image security
@@ -111,7 +111,7 @@ dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-source \
   --branch "$BRANCH" \
   --repo-url "$REPO_URL" \
   export --path ./out/evidence-source-security.json
-jq -e '.passed == true' ./out/evidence-source-security.json > /dev/null
+jq -e -s 'length == 1 and .[0].passed == true' ./out/evidence-source-security.json > /dev/null
 ```
 
 Run image scanning after the image exists:
@@ -127,7 +127,7 @@ dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-image \
   --branch "$BRANCH" \
   --repo-url "$REPO_URL" \
   export --path ./out/evidence-image-security.json
-jq -e '.passed == true' ./out/evidence-image-security.json > /dev/null
+jq -e -s 'length == 1 and .[0].passed == true' ./out/evidence-image-security.json > /dev/null
 ```
 
 ## Use stages when you want standard grouping
@@ -227,7 +227,7 @@ jobs:
       - name: Gate on the verdict
         # dagger call exits 0 whatever the verdict; it is in the file. A
         # missing file or a missing `passed` fails here too.
-        run: jq -e '.passed == true' ./evidence-web-security.json > /dev/null
+        run: jq -e -s 'length == 1 and .[0].passed == true' ./evidence-web-security.json > /dev/null
 
       - name: Upload evidence
         if: always()
@@ -291,7 +291,7 @@ steps:
       # One verdict per file: `jq -e` over several files reports only the last.
       fail=0
       for f in ./out/evidence-quality.json ./out/evidence-security.json; do
-        jq -e '.passed == true' "$f" > /dev/null || { echo "$f did not pass"; fail=1; }
+        jq -e -s 'length == 1 and .[0].passed == true' "$f" > /dev/null || { echo "$f did not pass"; fail=1; }
       done
       exit "$fail"
     displayName: Gate on the verdicts

@@ -120,17 +120,19 @@ for app in ("a", "b"):
             assert "./plugin/AppPlugin.dll" in archive.getnames(), "compiled plugin not retained"
     source_licences = [p for p in parts if any("Source-file licence" in w for w in p.get("warnings", []))]
     assert source_licences and source_licences[0]["examined"]["count"] > 0, source_licences
-    assert not (folder / "sbom.cdx.json").exists(), "disabled SBOM emitted an inventory"
-    assert not any(p.get("cyclonedxReport") for p in parts), "inventory generation still ran"
-    assert any("Dependencies: NOT ASSESSED" in w for w in combined.get("warnings", []))
-    for concern in ("sbom", "sca"):
-        status = json.loads((folder / "concerns" / f"{concern}.json").read_text())
-        assert status["outcome"] == "SKIPPED", status
+    inventory = json.loads((folder / "sbom.cdx.json").read_text())
+    expected = ({"pkg:npm/lodash@4.17.4", "pkg:nuget/Newtonsoft.Json@13.0.3"}
+                if app == "a" else {"pkg:npm/lodash@4.17.21"})
+    assert {c["purl"] for c in inventory["components"]} == expected, inventory
+    assert json.loads((folder / "concerns/sbom.json").read_text())["outcome"] == "CLEAN"
+    sca = json.loads((folder / "concerns/sca.json").read_text())
+    assert sca["outcome"] == "SKIPPED", sca
     licences = json.loads((folder / "concerns/licenses.json").read_text())
-    assert any(t.get("scope") == "application-dependencies" and t["outcome"] == "SKIPPED" for t in licences["tools"])
+    dependencies = [t for t in licences["tools"] if t.get("scope") == "application-dependencies"]
+    assert len(dependencies) == len(expected) and all(t["outcome"] == "CLEAN" for t in dependencies), licences
 failed = json.loads((root / "broken" / "combined-evidence.json").read_text())
-assert failed["passed"] is False, "failed tests passed despite dependency deferral"
-assert not (root / "broken/sbom.cdx.json").exists()
+assert failed["passed"] is False, "failed tests passed"
+assert (root / "broken/sbom.cdx.json").is_file(), "lost independent inventory"
 assert "findings.sarif" in {p.name for p in (root / "broken").iterdir()}, "lost independent scan evidence"
 stale = json.loads((root / "stale/combined-evidence.json").read_text())
 assert stale["passed"] is False, "prepared coverage passed without a fresh test report"

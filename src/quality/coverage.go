@@ -238,7 +238,7 @@ func parsePytestCovJSON(raw string) (pct float64, lines int, ok bool) {
 // A document without a non-empty coverageByLanguage is not a usable baseline.
 func parseBaselineCoverage(raw string) (map[string]float64, error) {
 	var doc struct {
-		CoverageByLanguage map[string]float64 `json:"coverageByLanguage"`
+		CoverageByLanguage map[string]*float64 `json:"coverageByLanguage"`
 	}
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		return nil, fmt.Errorf("parse baseline: %w", err)
@@ -246,12 +246,19 @@ func parseBaselineCoverage(raw string) (map[string]float64, error) {
 	if len(doc.CoverageByLanguage) == 0 {
 		return nil, fmt.Errorf("baseline contains no coverageByLanguage map")
 	}
-	return doc.CoverageByLanguage, nil
+	valid := make(map[string]float64, len(doc.CoverageByLanguage))
+	for lang, pct := range doc.CoverageByLanguage {
+		if strings.TrimSpace(lang) == "" || pct == nil || *pct < 0 || *pct > 100 {
+			return nil, fmt.Errorf("invalid baseline coverage for %q: expected a percentage from 0 to 100", lang)
+		}
+		valid[lang] = *pct
+	}
+	return valid, nil
 }
 
 // ratchetInput carries everything the ratchet rule needs. Measured and
 // Baseline are per-language coverage percentages; HaveCoverage/HaveBaseline
-// distinguish "absent input" (fail-open skip) from "empty map".
+// distinguish the initial run from one with a supplied baseline.
 type ratchetInput struct {
 	Measured     map[string]float64
 	Baseline     map[string]float64
@@ -273,21 +280,38 @@ type ratchetOutcome struct {
 	Warnings []string
 }
 
-// applyRatchet implements the ADR-003 ratchet rule. Per language present in
-// BOTH the measured and baseline maps:
-//
-//	measured < baseline − tolerance  →  gate mode: error + verdict "fail"
-//	                                    warn mode: warning + "skipped:warn-mode"
-//
-// Boundary equality (measured == baseline − tolerance) passes. Missing
-// baseline or missing coverage output skips the ratchet with a warning —
-// fail-open, never an error. Measured above baseline emits an advisory
-// ("ratchet advances on merge"). Languages present in only one of the two
-// maps get no verdict at all; if the maps share no language the rule is
-// vacuously satisfied ("pass").
+func ratchetProblem(message string, warn bool) ratchetOutcome {
+	if warn {
+		return ratchetOutcome{Verdict: ratchetSkipWarnMode, Warnings: []string{message}}
+	}
+	return ratchetOutcome{Verdict: ratchetFail, Errors: []string{message}}
+}
+
+// A first run has no file. An unreadable or malformed file cannot be
+// distinguished from a broken handoff by pretending it is the first run.
+func compareCoverage(measured map[string]float64, doc baselineDoc, path string, tolerance float64, warn bool) (ratchetOutcome, map[string]float64) {
+	var base map[string]float64
+	if doc.Present {
+		if doc.ReadErr != nil {
+			return ratchetProblem(fmt.Sprintf("baseline file unreadable: %v", doc.ReadErr), warn), nil
+		}
+		var err error
+		base, err = parseBaselineCoverage(doc.Raw)
+		if err != nil {
+			return ratchetProblem("baseline unusable: "+err.Error(), warn), nil
+		}
+	}
+	return applyRatchet(ratchetInput{Measured: measured, HaveCoverage: len(measured) > 0, Baseline: base, HaveBaseline: doc.Present, CoveragePath: path, Tolerance: tolerance, WarnMode: warn}), base
+}
+
+// Every previously measured language must still be measured. New languages
+// establish their first baseline on the next successful default-branch run.
 func applyRatchet(in ratchetInput) ratchetOutcome {
 	if !in.HaveCoverage {
 		at := in.CoveragePath
+		if in.HaveBaseline {
+			return ratchetProblem("coverage ratchet: previously measured coverage is missing at "+at, in.WarnMode)
+		}
 		if at == "" {
 			at = "(no coverage-path configured)"
 		}
@@ -304,17 +328,20 @@ func applyRatchet(in ratchetInput) ratchetOutcome {
 	}
 
 	// Deterministic per-language order for stable evidence output.
-	langs := make([]string, 0, len(in.Measured))
-	for lang := range in.Measured {
-		if _, inBaseline := in.Baseline[lang]; inBaseline {
-			langs = append(langs, lang)
-		}
+	langs := make([]string, 0, len(in.Baseline))
+	for lang := range in.Baseline {
+		langs = append(langs, lang)
 	}
 	sort.Strings(langs)
 
 	var violations, advisories []string
 	for _, lang := range langs {
-		measured, base := in.Measured[lang], in.Baseline[lang]
+		measured, ok := in.Measured[lang]
+		if !ok {
+			violations = append(violations, lang+" coverage missing for a previously measured language")
+			continue
+		}
+		base := in.Baseline[lang]
 		floor := base - in.Tolerance
 		switch {
 		case measured < floor:

@@ -125,3 +125,10 @@ func trivyLicenseScanArgs(full bool, target ...string) []string {
 // from trivyNativePath so a license scan and a vulnerability scan can share a
 // container without either overwriting the other's report.
 const trivyLicensePath = "/tmp/report.license.json"
+
+// The SBOM subcommand reads package declarations. It cannot accept the
+// confidence threshold or full-text detection flags of a filesystem scan.
+func trivySbomLicenseArgs(file string) []string {
+	return []string{"trivy", "sbom", "--scanners", "license", "--ignored-licenses", "",
+		"--format", "json", "--output", trivyLicensePath, "--exit-code", "0", file}
+}

@@ -2,7 +2,8 @@
 # Starter template: Stage 2 — Pre-commit pipeline (caller stub)
 #
 # Copy this file to your repository at .github/workflows/precommit.yml.
-# That's it. The actual orchestration lives in the reusable workflow
+# Check the branch filters and require the job in your branch rules.
+# The orchestration lives in the reusable workflow
 # at context-and-oss/cicd/.github/workflows/precommit.yml — you call it.
 #
 # ─── Stay up to date (Renovate) ─────────────────────────────────────
@@ -39,8 +40,9 @@
 name: Pre-commit
 
 on:
+  # Include default-branch pushes to seed this workflow’s coverage baseline.
   push:
-    branches-ignore: [main]
+    branches: ['**']
   pull_request:
 
 # ─── Concurrency ────────────────────────────────────────────────────
@@ -87,7 +89,7 @@ jobs:
     #
     #   # ── Which languages get scanned ──
     #   # Omit this and cicd auto-detects by marker file (go.mod,
-    #   # package.json, pyproject.toml/requirements.txt, *.csproj/*.sln)
+    #   # package.json, pyproject.toml/requirements.txt, *.csproj/*.sln/*.slnx)
     #   # within four directory levels. Set it to restrict the lint and
     #   # unit-test legs to the languages you name:
     #   include: go,node
@@ -127,18 +129,19 @@ jobs:
     #   # warning per language dropped, rendered into the PR comment. Write
     #   # down why, and take it back out when the leg can run.
     #
+    #   # Optional shared preparation. Use a release that supports it.
+    #   # Choose this example or the test examples below.
+    #   # toolchain-image: mcr.microsoft.com/dotnet/sdk:10.0
+    #   # prepare-cmd: dotnet restore && dotnet build -c Release --no-restore
+    #   # prepare-language: dotnet
+    #   # test-cmd: dotnet test -c Release --no-build --no-restore
+    #   # prepare-test-label: api  # Only when using test-legs.
     #   # ── Witnessed BYO tests + coverage ratchet (ADR-002/ADR-003) ──
     #   # Your test command runs witnessed in a cicd-controlled toolchain
     #   # container; coverage is harvested and gated against the previous
     #   # successful default-branch run's evidence artifact (no baseline
-    #   # file in your repo). Note: the baseline is seeded by runs on your
-    #   # default branch OF THIS SAME CALLER WORKFLOW, using precommit-evidence-*
-    #   # artifacts. This starter excludes main pushes, so it does not seed that
-    #   # baseline automatically; the separate commit workflow does not seed it.
-    #   # Configure a default-branch push path in this caller with the same
-    #   # coverage inputs, then verify a seed artifact, next-PR selection and
-    #   # controlled regression failure. Until then the ratchet can stay in
-    #   # fail-open bootstrap mode. A ratchet does not replace coverage minima.
+    #   # file in your repo). Keep pushes to the default branch enabled
+    #   # on this same caller. Native tests also use this baseline.
     #   test-cmd: npm ci && npm test -- --coverage
     #   coverage-path: coverage/coverage-summary.json
     #   # Polyglot repo? test-cmd runs ONE command in ONE container, and the
@@ -183,13 +186,16 @@ jobs:
   # skipped exactly when you most want the verdict.
   # on-verdict:
   #   needs: precommit
-  #   if: always()
+  #   if: always() && needs.precommit.outputs.evidence-artifact != ''
   #   runs-on: ubuntu-latest
   #   steps:
   #     - uses: actions/download-artifact@v4
   #       with:
   #         name: ${{ needs.precommit.outputs.evidence-artifact }}
   #         path: reports
-  #     - run: |
-  #         echo "passed=${{ needs.precommit.outputs.passed }}"
-  #         echo 'gates=${{ needs.precommit.outputs.gates }}'
+  #     - env:
+  #         PASSED: ${{ needs.precommit.outputs.passed }}
+  #         GATES: ${{ needs.precommit.outputs.gates }}
+  #       run: |
+  #         echo "passed=$PASSED"
+  #         echo "gates=$GATES"

@@ -19,3 +19,12 @@ func validatePrecommitInputs(parallelism, nodeProjectLimit int) error {
 	}
 	return nil
 }
+
+// A caller either supplies a container or asks the composite to create one.
+// Reject a mixture before executing any consumer command.
+func validatePrecommitPreparation(supplied bool, cmd, lang, image, label, testCmd, legs string) error {
+	if supplied && (cmd != "" || lang != "" || label != "") {
+		return fmt.Errorf("prepare-cmd, prepare-language and prepare-test-label cannot be combined with caller-supplied prepared state")
+	}
+	return validatePreparation(cmd, lang, image, label, testCmd, legs)
+}

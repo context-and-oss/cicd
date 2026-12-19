@@ -1,7 +1,7 @@
 # ============================================================
 # Reusable workflow — Pre-commit pipeline
 #
-# Invoked by consumer repos via:
+# Caller job excerpt. Keep the permissions and triggers in templates/github-actions/precommit.yml.
 #   jobs:
 #     precommit:
 #       uses: context-and-oss/cicd/.github/workflows/precommit.yml@v6.5.3
@@ -61,6 +61,18 @@ on:
         required: false
         type: string
         default: ''
+      prepare-cmd:
+        description: 'Optional install/restore and compile command executed once. Requires toolchain-image, prepare-language and BYO tests. Lint and selected tests branch from its state.'
+        type: string
+        default: ''
+      prepare-language:
+        description: 'node or dotnet when prepare-cmd is set.'
+        type: string
+        default: ''
+      prepare-test-label:
+        description: 'Test leg sharing prepared state. Required with test-legs; omit for test-cmd.'
+        type: string
+        default: ''
       test-cmd:
         description: 'Consumer-owned test command for witnessed BYO test execution, run via `sh -c` in the toolchain container (e.g. "npm ci && npm test -- --coverage"). Empty disables — existing behavior unchanged.'
         required: false
@@ -77,17 +89,17 @@ on:
         type: string
         default: ''
       toolchain-image:
-        description: 'Toolchain container image override for the BYO test command — the only digest-pinnable level (ADR-004). Empty auto-detects (.nvmrc / global.json) and falls back to pinned defaults. Does not apply to test-legs, where each leg resolves its own image; set alongside legs it is reported as ignored in the evidence.'
+        description: 'Toolchain for test-cmd or prepare-cmd. Required for preparation. Other test legs use their own toolchainImage.'
         required: false
         type: string
         default: ''
       coverage-tolerance:
-        description: 'Allowed per-language coverage drop in percentage points before the ratchet trips (ADR-003). Only used together with test-cmd or test-legs.'
+        description: 'Allowed per-language coverage drop in percentage points before the ratchet trips (ADR-003). Applies to native and caller-owned tests.'
         required: false
         type: string
         default: '1.0'
       coverage-gate:
-        description: 'Coverage ratchet mode: "gate" fails the pipeline on a tripped ratchet, "warn" only warns (ADR-003). Only used together with test-cmd or test-legs.'
+        description: 'Coverage ratchet mode: "gate" fails the pipeline on a tripped ratchet, "warn" only warns (ADR-003). Applies to native and caller-owned tests.'
         required: false
         type: string
         default: 'gate'
@@ -155,8 +167,8 @@ on:
     # still reports passed=false rather than an empty string.
     outputs:
       evidence-artifact:
-        description: 'Name of the uploaded evidence artifact (combined-evidence.json, findings.sarif, sbom.cdx.json, comment.md). 90-day retention — publish elsewhere for anything longer-lived.'
-        value: precommit-evidence-${{ github.sha }}
+        description: 'Name of the uploaded evidence artifact, empty if unavailable (combined-evidence.json, findings.sarif, sbom.cdx.json, comment.md). 90-day retention — publish elsewhere for anything longer-lived.'
+        value: ${{ jobs.precommit.outputs.evidence-artifact }}
       passed:
         description: 'Combined verdict from the evidence: "true" only when every gate passed. "false" also covers a gate that could not run.'
         value: ${{ jobs.precommit.outputs.passed }}
@@ -179,8 +191,7 @@ on:
 env:
   DAGGER_VERSION: "0.20.8"
 
-# Least-privilege default. Jobs that need to write (SARIF upload, PR comments,
-# Pages deploy, release push) widen scope with their own job-level permissions.
+# The precommit job also needs write access for SARIF and PR comments.
 permissions:
   contents: read
 jobs:
@@ -193,11 +204,12 @@ jobs:
       pull-requests: write
       actions: read
     outputs:
-      passed: ${{ steps.gate.outputs.passed }}
+      passed: ${{ steps.execute.outcome == 'success' && steps.gate.outcome == 'success' && steps.gate.outputs.passed == 'true' && 'true' || 'false' }}
       findings-count: ${{ steps.gate.outputs.findings-count }}
       findings-by-severity: ${{ steps.gate.outputs.findings-by-severity }}
       coverage-ratchet: ${{ steps.gate.outputs.coverage-ratchet }}
       gates: ${{ steps.gate.outputs.gates }}
+      evidence-artifact: ${{ steps.upload.outputs.artifact-id != '' && format('precommit-evidence-{0}', github.sha) || '' }}
       concerns-artifact: ${{ steps.upload-concerns.outputs.artifact-id != '' && 'precommit-concerns' || '' }}
 
     steps:
@@ -341,70 +353,60 @@ jobs:
           fi
           echo "_EXPERIMENTAL_DAGGER_RUNNER_HOST=docker-image://$engine" >> "$GITHUB_ENV"
 
-      # ─── Coverage ratchet baseline (ADR-003) ──────────────────────────────
-      # The ratchet baseline is the previous successful default-branch run's
-      # evidence artifact — fetched here at the workflow layer, never a file
-      # committed to the consumer repo. This step must NEVER fail the job:
-      # a missing baseline is the documented fail-open bootstrap path — the
-      # ratchet is skipped with a warning and the next successful
-      # default-branch run seeds the baseline. Needs `actions: read` (already
-      # in this job's permissions and the caller stub template).
+      # Compare only earlier successful pushes from this caller. A service
+      # failure must not look like the first run of a new workflow.
       - name: Fetch coverage ratchet baseline
         id: baseline
-        if: inputs.test-cmd != '' || inputs.test-legs != ''
-        continue-on-error: true
+        if: inputs.coverage-gate != ''
+        continue-on-error: ${{ inputs.coverage-gate == 'warn' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          LANE: precommit
+          APP: ''
         run: |
-          set -uo pipefail
-          # Outside the workspace so the baseline never leaks into --src .
-          dest="$RUNNER_TEMP/coverage-baseline"
-          mkdir -p "$dest"
-          repo="${GITHUB_REPOSITORY}"
-          # The caller's workflow file (this reusable workflow runs inside it):
-          # GITHUB_WORKFLOW_REF = owner/repo/.github/workflows/<file>.yml@<ref>
-          wf_file="${GITHUB_WORKFLOW_REF%%@*}"
-          wf_file="${wf_file##*/}"
-          default_branch=$(gh api "repos/$repo" --jq '.default_branch' 2>/dev/null) || default_branch=""
-          baseline=""
-          if [ -n "$default_branch" ]; then
-            # Latest successful default-branch runs of the SAME workflow.
-            # Filtering by workflow file + branch + conclusion=success guards
-            # against grabbing PR/feature-branch runs (naive runs[0] would).
-            run_ids=$(gh api "repos/$repo/actions/workflows/$wf_file/runs?branch=$default_branch&status=success&per_page=10" \
-              --jq '.workflow_runs[].id' 2>/dev/null) || run_ids=""
-            for run_id in $run_ids; do
-              # Newest non-expired artifact matching the evidence-name prefix.
-              name=$(gh api "repos/$repo/actions/runs/$run_id/artifacts" \
-                --jq '[.artifacts[] | select((.name | startswith("precommit-evidence-")) and (.expired | not))] | sort_by(.created_at) | last | .name // empty' 2>/dev/null) || name=""
-              if [ -z "$name" ]; then
-                continue
-              fi
-              if gh run download "$run_id" -R "$repo" --name "$name" --dir "$dest" 2>/dev/null \
-                && [ -f "$dest/combined-evidence.json" ]; then
-                baseline="$dest/combined-evidence.json"
-                echo "Coverage ratchet baseline: $name (run $run_id on $default_branch)"
-                break
-              fi
-            done
-          fi
-          if [ -z "$baseline" ]; then
-            echo "Coverage ratchet baseline: none found — BOOTSTRAP MODE (fail-open per ADR-003)."
-            echo "The ratchet is skipped this run; the next successful run on the default branch seeds the baseline."
-          fi
-          echo "file=$baseline" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          wf="${GITHUB_WORKFLOW_REF%%@*}"
+          wf=$(jq -rn --arg name "${wf##*/}" '$name | @uri')
+          branch=$(gh api "repos/$REPO" --jq '.default_branch' | jq -Rer 'select(length>0) | @uri')
+          runs=$(gh api "repos/$REPO/actions/workflows/$wf/runs?branch=$branch&event=push&status=success&per_page=30")
+          jq -e '.workflow_runs | type=="array"' <<< "$runs" >/dev/null
+          rows=$(jq -r --argjson number "$GITHUB_RUN_NUMBER" '
+            .workflow_runs | map(select(.run_number < $number)) | sort_by(-.run_number)[] |
+            [.id,.head_sha,.run_attempt] | @tsv' <<< "$runs")
+          while read -r run sha attempt; do
+            [[ -n "$run" ]] || continue
+            name="$LANE-evidence-$sha"
+            if [[ -n "$APP" ]]; then name="$LANE-evidence-$APP-$sha-$attempt"; fi
+            artifacts=$(gh api "repos/$REPO/actions/runs/$run/artifacts?name=$name")
+            jq -e '.artifacts | type=="array"' <<< "$artifacts" >/dev/null
+            if ! jq -e --arg name "$name" 'any(.artifacts[]; .name==$name and .expired==false)' <<< "$artifacts" >/dev/null; then continue; fi
+            dir=$(mktemp -d "$RUNNER_TEMP/coverage.XXXXXX")
+            gh run download "$run" -R "$REPO" --name "$name" --dir "$dir"
+            file="$dir/combined-evidence.json"
+            jq -se --arg sha "$sha" --arg app "$APP" '
+              length==1 and (.[0] | .passed==true and .repo.commitSha==$sha and
+              (.repo.appId // "")==$app and (has("coverageByLanguage") == false or (.coverageByLanguage|type=="object")))' "$file" >/dev/null
+            if ! jq -e '(.coverageByLanguage | length)>0' "$file" >/dev/null; then continue; fi
+            echo "Coverage ratchet baseline: $name (run $run)"
+            echo "file=$file" >> "$GITHUB_OUTPUT"
+            exit 0
+          done <<< "$rows"
+          echo "::warning::No measured coverage in the last 30 eligible pushes. The first successful measured default-branch push seeds the baseline."
+          echo "file=" >> "$GITHUB_OUTPUT"
 
       - name: Run precommit composite
+        id: execute
         run: |
           # BYO-test / ratchet flags are only appended when the consumer opted
           # in — empty flags would pollute the call (and break older module
           # pins that don't know them).
           extra=(--parallelism "$PARALLELISM" --node-project-limit "$NODE_PROJECT_LIMIT")
           [[ -z "$NPM_FEED_ROUTING" ]] || extra+=(--npm-feed-routing "$NPM_FEED_ROUTING")
-          # Either input means the consumer owns test execution, so the ratchet
-          # flags and the baseline apply to both. Both set at once is not
-          # resolved here: the module refuses it, loudly, rather than run half
-          # of what was asked and report on it.
+          [[ -z "$PREPARE_CMD" ]] || extra+=(--prepare-cmd "$PREPARE_CMD")
+          [[ -z "$PREPARE_LANGUAGE" ]] || extra+=(--prepare-language "$PREPARE_LANGUAGE")
+          [[ -z "$PREPARE_TEST_LABEL" ]] || extra+=(--prepare-test-label "$PREPARE_TEST_LABEL")
+          # Native tests and consumer commands use the same ratchet.
           if [ -n "$TEST_CMD" ] || [ -n "$TEST_LEGS" ]; then
             if [ -n "$TEST_CMD" ]; then
               extra+=(--test-cmd "$TEST_CMD")
@@ -417,13 +419,10 @@ jobs:
             if [ -n "$TEST_LEGS" ]; then
               extra+=(--test-legs "$TEST_LEGS")
             fi
-            extra+=(--tolerance "$COVERAGE_TOLERANCE")
-            extra+=(--coverage-gate "$COVERAGE_GATE")
-            # Only pass --baseline when the fetch step actually downloaded one;
-            # absent baseline = bootstrap mode, the module skips the ratchet.
-            if [ -n "$BASELINE_FILE" ] && [ -f "$BASELINE_FILE" ]; then
-              extra+=(--baseline "$BASELINE_FILE")
-            fi
+          fi
+          if [[ -n "$COVERAGE_GATE" ]]; then
+            extra+=(--tolerance "$COVERAGE_TOLERANCE" --coverage-gate "$COVERAGE_GATE")
+            [[ -z "$BASELINE_FILE" ]] || extra+=(--baseline "$BASELINE_FILE")
           fi
           if [ -n "$TOOLCHAIN_IMAGE" ]; then
             extra+=(--toolchain-image "$TOOLCHAIN_IMAGE")
@@ -640,6 +639,8 @@ jobs:
           # only on such a run, and only when it differs from what was scanned.
           if [ -n "${PR_HEAD_SHA:-}" ] && [ "$PR_HEAD_SHA" != "$GITHUB_SHA" ]; then extra+=(--head-sha "$PR_HEAD_SHA"); fi
 
+          # Export outside the checkout. Only a completed call hands its directory to later steps.
+          evidence_dir=$(mktemp -d "$RUNNER_TEMP/cicd-audit.XXXXXX")
           run_with_disk_guard dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/precommit@v6.5.3 call run \
             --src . \
             --fail-on "$FAIL_ON" \
@@ -654,7 +655,8 @@ jobs:
             --nuget-feed-url "$NUGET_FEED_URL" \
             --nuget-token env:NUGET_FEED_TOKEN \
             "${extra[@]}" \
-            export --path ./audit-evidence
+            export --path "$evidence_dir" || exit 1
+          echo "evidence-path=$evidence_dir" >> "$GITHUB_OUTPUT"
         env:
           TEAMS_WEBHOOK: ${{ secrets.TEAMS_WEBHOOK }}
           NPM_FEED_TOKEN: ${{ secrets.NPM_FEED_TOKEN }}
@@ -673,6 +675,9 @@ jobs:
           TEST_LEGS: ${{ inputs.test-legs }}
           COVERAGE_PATH: ${{ inputs.coverage-path }}
           TOOLCHAIN_IMAGE: ${{ inputs.toolchain-image }}
+          PREPARE_CMD: ${{ inputs.prepare-cmd }}
+          PREPARE_LANGUAGE: ${{ inputs.prepare-language }}
+          PREPARE_TEST_LABEL: ${{ inputs.prepare-test-label }}
           COVERAGE_TOLERANCE: ${{ inputs.coverage-tolerance }}
           COVERAGE_GATE: ${{ inputs.coverage-gate }}
           INFRA_SCOPE: ${{ inputs.infra-scope }}
@@ -694,7 +699,7 @@ jobs:
 
       - name: Probe Code Scanning availability
         id: code-scanning
-        if: always()
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -728,7 +733,7 @@ jobs:
         if: always() && steps.code-scanning.outputs.enabled == 'true'
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
-          sarif_file: ./audit-evidence/findings.sarif
+          sarif_file: ${{ steps.execute.outputs.evidence-path }}/findings.sarif
           category: cicd-precommit
 
       # The run's findings by concern, as an artifact of their own:
@@ -745,9 +750,9 @@ jobs:
       # attempt. Uploaded before the report is published, so the report can
       # name it only when it exists.
       - name: Stage findings by concern
-        if: always()
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         env:
-          EVIDENCE_DIR: ./audit-evidence
+          EVIDENCE_DIR: ${{ steps.execute.outputs.evidence-path }}
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/cicd-concerns"
@@ -758,7 +763,7 @@ jobs:
 
       - name: Upload findings by concern
         id: upload-concerns
-        if: always()
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: precommit-concerns
@@ -775,16 +780,24 @@ jobs:
         if: always() && steps.upload-concerns.outputs.artifact-id != ''
         env:
           CONCERNS_ARTIFACT: precommit-concerns
-          REPORT: ./audit-evidence/comment.md
+          REPORT: ${{ steps.execute.outputs.evidence-path }}/comment.md
         run: |
           set -euo pipefail
           [ -f "$REPORT" ] || exit 0
-          printf '\n**Findings by concern:** artifact `%s` in this run: `concerns/index.json` and one JSON file per concern. `gh run download %s -R %s -n %s`\n' \
+          printf "\n**Findings by concern:** artifact \`%s\` in this run: \`concerns/index.json\` and one JSON file per concern. \`gh run download %s -R %s -n %s\`\n" \
             "$CONCERNS_ARTIFACT" "$GITHUB_RUN_ID" "$GITHUB_REPOSITORY" "$CONCERNS_ARTIFACT" >> "$REPORT"
 
       - name: Publish job summary
         if: always()
-        run: cat ./audit-evidence/comment.md >> "$GITHUB_STEP_SUMMARY"
+        env:
+          EXECUTION: ${{ steps.execute.outcome }}
+          EVIDENCE_PATH: ${{ steps.execute.outputs.evidence-path }}
+        run: |
+          if [[ "$EXECUTION" == success && -n "$EVIDENCE_PATH" && -s "$EVIDENCE_PATH/comment.md" ]]; then
+            cat "$EVIDENCE_PATH/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No precommit evidence report was generated. See the evidence export step for details." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # One comment per pipeline, updated in place. `gh pr comment` appends
       # unconditionally, so every push left another verdict on the thread and a
@@ -801,14 +814,15 @@ jobs:
       # PAT matches nothing and falls back to appending — visible noise, never a
       # hijacked report.
       - name: Post PR comment
-        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
+          REPORT: ${{ steps.execute.outputs.evidence-path }}/comment.md
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          body=./audit-evidence/comment.md
+          body="$REPORT"
           marker="$(head -n 1 "$body")"
           id=""
           case "$marker" in
@@ -837,11 +851,14 @@ jobs:
           fi
 
       - name: Upload evidence
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         with:
+          if-no-files-found: error
+          overwrite: true
           name: precommit-evidence-${{ github.sha }}
-          path: ./audit-evidence/
+          path: ${{ steps.execute.outputs.evidence-path }}/
           retention-days: 90
 
       # The precommit composite is a producer: it always emits combined-evidence.json
@@ -856,6 +873,9 @@ jobs:
       - name: Gate on evidence
         id: gate
         if: always()
+        env:
+          EXECUTION: ${{ steps.execute.outcome }}
+          EVIDENCE_PATH: ${{ steps.execute.outputs.evidence-path }}
         run: |
           set -euo pipefail
           # Pessimistic defaults first: both exit-1 paths below leave outputs
@@ -872,39 +892,40 @@ jobs:
             echo "coverage-ratchet="
             echo "gates="
           } >> "$GITHUB_OUTPUT"
-          if [ ! -f ./audit-evidence/combined-evidence.json ]; then
-            echo "::error::combined-evidence.json missing — composite step failed before producing evidence"
+          if [[ "$EXECUTION" != success || -z "$EVIDENCE_PATH" ]]; then
+            echo "::error::Composite did not finish. No current evidence to grade."
             exit 1
           fi
-          # Plain assignment on purpose: under set -e a jq that cannot parse
-          # the file exits here, before any real value is written, so the
-          # pessimistic defaults above are what the caller reads.
-          passed=$(jq -r '.passed' ./audit-evidence/combined-evidence.json)
+          evidence="$EVIDENCE_PATH/combined-evidence.json"
+          passed=$(jq -sr '
+            if length == 1 and (.[0].passed | type == "boolean") then .[0].passed
+            else error("expected one JSON object with a boolean passed field") end
+          ' "$evidence")
           {
             echo "passed=$passed"
-            echo "findings-count=$(jq -r '.findingsCount // 0' ./audit-evidence/combined-evidence.json)"
-            echo "findings-by-severity=$(jq -c '.findingsBySeverity // {}' ./audit-evidence/combined-evidence.json)"
-            echo "coverage-ratchet=$(jq -r '.coverageRatchet // ""' ./audit-evidence/combined-evidence.json)"
-            echo "gates=$(jq -c '.sources // []' ./audit-evidence/combined-evidence.json)"
+            echo "findings-count=$(jq -r '.findingsCount // 0' "$evidence")"
+            echo "findings-by-severity=$(jq -c '.findingsBySeverity // {}' "$evidence")"
+            echo "coverage-ratchet=$(jq -r '.coverageRatchet // ""' "$evidence")"
+            echo "gates=$(jq -c '.sources // []' "$evidence")"
           } >> "$GITHUB_OUTPUT"
           if [ "$passed" != "true" ]; then
-            total=$(jq '(.findings // []) | length' ./audit-evidence/combined-evidence.json)
+            total=$(jq '(.findings // []) | length' "$evidence")
             if [ "$total" -gt 0 ]; then
               echo "::group::Findings ($total)"
               jq -r '(.findings // [])[:25][] | "[" + (.severity // "?") + "] " + (.tool // "") + (if (.rule // "") != "" then "/" + .rule else "" end) + ": " + (.message // "") + (if (.artifactPath // "") != "" then " (" + .artifactPath + ")" else "" end)' \
-                ./audit-evidence/combined-evidence.json \
+                "$evidence" \
                 | while IFS= read -r line; do echo "::error::$line"; done
               if [ "$total" -gt 25 ]; then
                 echo "::error::… +$((total - 25)) more — see the evidence artifact (combined-evidence.json)"
               fi
               echo "::endgroup::"
             fi
-            errcount=$(jq '(.errors // []) | length' ./audit-evidence/combined-evidence.json)
+            errcount=$(jq '(.errors // []) | length' "$evidence")
             if [ "$errcount" -gt 0 ]; then
               # A step that could not run leaves no finding — only an errors[]
               # entry. Print them or a non-run gate trip is unexplainable.
               echo "::group::Errors ($errcount)"
-              jq -r '(.errors // [])[]' ./audit-evidence/combined-evidence.json \
+              jq -r '(.errors // [])[]' "$evidence" \
                 | while IFS= read -r line; do echo "::error::$line"; done
               echo "::endgroup::"
             fi

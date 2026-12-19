@@ -179,11 +179,11 @@ For a complete view of each pattern with all 12 stages across CI+ Development an
 
 **RA Pattern Full Canvas:**
 
-![RA Pattern Full Canvas](../../../assets/cd-model/canvas-ra-full.drawio.png){width=1000}
+![RA Pattern Full Canvas](../../../assets/cd-model/canvas-ra-full.drawio.png)
 
 **CDe Pattern Full Canvas:**
 
-![CDe Pattern Full Canvas](../../../assets/cd-model/canvas-cde-full.drawio.png){width=1000}
+![CDe Pattern Full Canvas](../../../assets/cd-model/canvas-cde-full.drawio.png)
 
 ### Timeline Comparison
 
@@ -191,11 +191,11 @@ The following diagrams show the timing intervals for each pattern, illustrating 
 
 **RA Pattern Timeline:**
 
-![RA Pattern Timeline](../../../assets/cd-model/ci-cd-ra.drawio.png){width=900}
+![RA Pattern Timeline](../../../assets/cd-model/ci-cd-ra.drawio.png)
 
 **CDe Pattern Timeline:**
 
-![CDe Pattern Timeline](../../../assets/cd-model/ci-cd-cde.drawio.png){width=900}
+![CDe Pattern Timeline](../../../assets/cd-model/ci-cd-cde.drawio.png)
 
 ---
 

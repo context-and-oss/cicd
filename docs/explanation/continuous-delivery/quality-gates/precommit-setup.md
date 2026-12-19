@@ -12,8 +12,7 @@ Developers run this before pushing to catch issues while context is fresh.
 
 **Prerequisites:** an authorized cicd source checkout, Docker running, Dagger CLI
 and `jq` installed. Run from the checkout root; this local `-m` form does not
-require an anonymous module fetch. Source access must be arranged separately
-while hosting is private.
+require an anonymous module fetch. Private mirrors require read access.
 
 The default SAST rules are fetched at runtime under restrictive, non-Apache
 terms; review [the runtime licensing boundary](../../../../THIRD_PARTY_NOTICES.md#default-semgrep-rules--semgrep-rules-license-v10-not-apache-20)
@@ -25,14 +24,14 @@ for internal-use, hosted-service and redistribution limits.
   # First time — generate internal SDK without changing the caller's directory
   (cd src/composites/precommit && dagger develop)
 
-  # Clean stale output, export fresh evidence, then enforce its verdict
-  rm -rf -- ./out/precommit-evidence
+  audit=$(mktemp -d)
+  echo "Evidence directory: $audit"
   dagger -m ./src/composites/precommit call run \
     --src . \
     --fail-on HIGH \
     --commit-sha local --branch main --repo-url https://example.com \
-    export --path ./out/precommit-evidence
-  jq -e '.passed == true' ./out/precommit-evidence/combined-evidence.json >/dev/null
+    export --path "$audit"
+  jq -e -s 'length == 1 and .[0].passed == true' "$audit/combined-evidence.json" >/dev/null
 )
 ```
 
@@ -106,7 +105,9 @@ gate. For a non-blocking local pass, use:
 CICD_PREPUSH_MODE=advisory ./scripts/cicd-prepush
 ```
 
-Advisory reports the same findings and errors and exits `0` regardless.
+Advisory sets `--fail-on NONE` and allows a valid false verdict through.
+Failures to set up, compute the diff, run Dagger or read a boolean verdict
+still block the push.
 
 `jq` is required, and the runner stops if it is missing rather than continuing
 without the verdict check.
@@ -153,7 +154,7 @@ passed.
 ## CI configuration
 
 The `module-test` and `composite-smoke` jobs in `.github/workflows/ci.yml` run the
-same commands automatically on every push and pull request targeting `main`.
+fixture commands on the product CI path. Documentation-only changes have a separate validation path.
 
 The composite smoke job:
 1. Calls `dagger develop` on `composites/precommit` to generate the internal SDK
@@ -181,14 +182,13 @@ Both Azure DevOps templates gate as shipped. The step is live, and
 `scripts/check-ado-templates.py` refuses a commit or precommit template whose
 verdict read is absent or commented out (only the DAST template may stay advisory,
 and the allowance names why). If you copied either template while the step still
-shipped commented out, your pipeline is advisory: paste the step in from the
+shipped commented out, your pipeline is advisory: update the export, gate and reporting steps together from the
 current template.
 
-Read the verdict defensively wherever you add it. A missing or unparseable
-`combined-evidence.json` means the composite died before reaching a verdict, and no
-verdict is not a pass: unguarded, `jq -r '.passed'` returns `null`, the comparison
-against `"true"` is skipped by whatever shape the surrounding `if` took, and the gate
-you just added reports success on a run that never finished.
+Check that the export succeeded, then require exactly one JSON object
+with a boolean `passed`. Reading the value as text with `jq -r` alone makes a
+string such as `"true"` indistinguishable from the boolean `true`. See
+[how to read a verdict](../../../reference/index.md#read-a-verdict).
 
 ---
 
@@ -197,8 +197,9 @@ you just added reports success on a run that never finished.
 | Module | What it checks |
 |--------|---------------|
 | `quality` | Lint (golangci-lint, ESLint, pylint, dotnet format), unit tests |
-| `security` | SAST (Semgrep), secrets (Gitleaks), vulnerability scan (Trivy) |
-| `risk` | OPA policy gate against committed `findings.json` + `decisions.json` |
+| `security` | SAST (Opengrep, Roslyn and zizmor where applicable), secrets, dependency vulnerabilities and licence policy |
+| `risk` | OPA policy gate over infrastructure and recorded risk decisions |
+| `cross-cutting/intent` | Change rationale when required |
 | `cross-cutting/evidence` | Merges all evidence envelopes into `combined-evidence.json` |
 
 ---

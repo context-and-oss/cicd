@@ -176,28 +176,9 @@ func excludedLanguageWarnings(included, detected []string, markerByLanguage map[
 	return warnings
 }
 
-// noLanguageDetectedWarning is what Check reports when auto-detection finds
-// nothing: no leg ran, so the gate passed over no work, and the envelope would
-// otherwise be indistinguishable from one where every leg ran and found nothing.
-//
-// A warning rather than an error, and the reasoning is the reason the caller
-// mistake above is an error instead. After resolveIncludeNames, a non-empty
-// --include can never produce an empty language set, so the only way to arrive
-// here is auto-detection on a tree carrying no marker file — a documentation-only
-// repository, or one written in a language this module does not lint. Both are
-// legitimate states, and both consume the composites for the security scan and
-// the intent gate. Failing them would be a permanent red with no remedy
-// available to the consumer: `--fail-on NONE` deliberately does not suppress a
-// non-run, so the one knob they would reach for cannot clear it either.
-//
-// The precedent is intent.Check, which runs when it was not required and returns
-// `intent-gate: NOT REQUIRED …` rather than either failing or staying silent.
-func noLanguageDetectedWarning() string {
+func noLanguageDetectedError() string {
 	return fmt.Sprintf(
-		"quality: NO LANGUAGE DETECTED — nothing was linted and no unit tests ran, "+
-			"so this gate passed over no work. Searched %d directory levels for %s. "+
-			"Pass --include (%s) to name a language whose marker file sits deeper "+
-			"than that, or read this as confirmation that no language this module "+
-			"lints is present.",
+		"quality: NO LANGUAGE DETECTED — nothing was linted. Searched %d directory levels for %s. "+
+			"Use --include (%s) for a deeper project, or call only the applicable modules on a documentation-only tree.",
 		markerSearchDepth, strings.Join(markerFileNames, ", "), acceptedIncludeNames())
 }

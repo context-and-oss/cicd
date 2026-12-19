@@ -2,7 +2,8 @@
 # Starter template: Stage 4 — Commit pipeline (caller stub)
 #
 # Copy this file to your repository at .github/workflows/commit.yml.
-# That's it. The actual orchestration lives in the reusable workflow
+# Check the default branch and select the artifact shape below.
+# The orchestration lives in the reusable workflow
 # at context-and-oss/cicd/.github/workflows/commit.yml — you call it.
 #
 # One entry, any repo shape (ADR-005): the source gate (quality, SAST,
@@ -115,7 +116,7 @@ jobs:
       # Witnessed BYO test command (runs your unit tests inside the gate).
       # test-cmd: npm ci && npm test
       # coverage-path: coverage/coverage-summary.json  # match your producer
-      # coverage-gate: gate  # Opt-in commit ratchet; empty fetches no baseline.
+      # coverage-gate: gate  # Default. Use warn for observation or '' to disable.
       # coverage-tolerance: "1.0"
       # Verify a same-caller successful default-branch seed and regression failure.
       # Measurement and a relative ratchet do not replace a coverage minimum.
@@ -156,16 +157,19 @@ jobs:
   # `if: always()` matters: a tripped gate fails the commit job, and
   # without it your consumer job is skipped exactly when you most want
   # the verdict.
-  # publish-reports:
+  # inspect-reports:
   #   needs: commit
-  #   if: always()
+  #   if: always() && needs.commit.outputs.evidence-artifact != ''
   #   runs-on: ubuntu-latest
   #   steps:
   #     - uses: actions/download-artifact@v4
   #       with:
   #         name: ${{ needs.commit.outputs.evidence-artifact }}
   #         path: reports
-  #     - run: |
-  #         echo "passed=${{ needs.commit.outputs.passed }}"
-  #         # push reports/ to your CDN here — credentials stay in THIS
-  #         # repo; cicd never publishes (ADR-006).
+  #     - env:
+  #         PASSED: ${{ needs.commit.outputs.passed }}
+  #         GATES: ${{ needs.commit.outputs.gates }}
+  #       run: |
+  #         echo "passed=$PASSED"
+  #         echo "gates=$GATES"
+  #         # Publish separately, only on a successful job and a passing gate.

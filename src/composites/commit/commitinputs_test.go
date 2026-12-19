@@ -93,12 +93,12 @@ func TestValidateCommitInputs(t *testing.T) {
 }
 
 func TestAppModeRefusal(t *testing.T) {
-	repoDefaults := appModeInputs{tolerance: 1, coverageGate: "gate", licenseFull: true, nodeProjectLimit: 4}
+	repoDefaults := appModeInputs{licenseFull: true, nodeProjectLimit: 4}
 	app := repoDefaults
 	app.appID = "web"
 	with := func(base appModeInputs, f func(*appModeInputs)) appModeInputs { in := base; f(&in); return in }
-	const delivery = "app mode uses test-legs and produces evidence only; test-cmd, baselines and delivery inputs are not supported"
-	const repoInputs = "app mode does not accept repository discovery, coverage-policy, licence-exclusion, metadata-only licence, live-secret-verification or notification inputs; use the application workflow contract"
+	const delivery = "app mode uses test-legs and produces evidence only; test-cmd and delivery inputs are not supported"
+	const repoInputs = "app mode does not accept repository discovery, absolute coverage policy, metadata-only licence, live-secret-verification or notification inputs; use the application workflow contract"
 	cases := []struct {
 		name    string
 		in      appModeInputs
@@ -107,7 +107,6 @@ func TestAppModeRefusal(t *testing.T) {
 		{"repository mode, no app inputs", repoDefaults, ""},
 		{"repository mode with everything a repo may set", with(repoDefaults, func(i *appModeInputs) {
 			i.testCmd = "go test"
-			i.hasBaseline = true
 			i.hasTeamsWebhook = true
 			i.includeCount = 2
 			i.minCoverage = 80
@@ -118,15 +117,11 @@ func TestAppModeRefusal(t *testing.T) {
 		{"app mode at defaults", app, ""},
 		{"app mode with source paths and lint legs", with(app, func(i *appModeInputs) { i.sourcePathCount = 3; i.lintLegs = "[]" }), ""},
 		{"app mode with test-cmd", with(app, func(i *appModeInputs) { i.testCmd = "npm test" }), delivery},
-		{"app mode with baseline", with(app, func(i *appModeInputs) { i.hasBaseline = true }), delivery},
 		{"app mode with teams webhook", with(app, func(i *appModeInputs) { i.hasTeamsWebhook = true }), delivery},
 		{"app mode with include", with(app, func(i *appModeInputs) { i.includeCount = 1 }), repoInputs},
 		{"app mode with min coverage", with(app, func(i *appModeInputs) { i.minCoverage = 0.5 }), repoInputs},
 		{"app mode with coverage min lines", with(app, func(i *appModeInputs) { i.coverageMinLines = 10 }), repoInputs},
 		{"app mode with coverage path", with(app, func(i *appModeInputs) { i.coveragePath = "cov.json" }), repoInputs},
-		{"app mode with tolerance", with(app, func(i *appModeInputs) { i.tolerance = 0.5 }), repoInputs},
-		{"app mode with coverage gate", with(app, func(i *appModeInputs) { i.coverageGate = "warn" }), repoInputs},
-		{"app mode with licence exclude", with(app, func(i *appModeInputs) { i.licenseExclude = 1 }), repoInputs},
 		{"app mode metadata-only licence", with(app, func(i *appModeInputs) { i.licenseFull = false }), repoInputs},
 		{"app mode with verify secrets", with(app, func(i *appModeInputs) { i.verifySecrets = true }), repoInputs},
 		{"app mode with node project limit", with(app, func(i *appModeInputs) { i.nodeProjectLimit = 2 }), repoInputs},

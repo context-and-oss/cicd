@@ -70,9 +70,10 @@ In repository mode, a .NET tree without readable dependency inputs triggers a
 restore in a pinned SDK. The resulting graph reflects scan-time resolution,
 not necessarily the versions used by the build; floating-version warnings and
 restore failures remain significant. Other ecosystems still need supported
-resolvable inputs. Application mode (`--app-id`) deliberately defers dependency
-assessment and uses an artifact-only secrets scan for archives: it does not
-provide this dependency inventory. Read the scope, examined metadata, warnings,
+resolvable inputs. In the working source, [application mode](../reference/commit-monorepo.md)
+resolves Node and .NET dependencies for the declared projects and checks
+licence declarations. Its archive scan covers output secrets. Dependency
+vulnerability assessment remains a separate repository check. Read the scope, examined metadata, warnings,
 and non-run errors rather than interpreting `passed: true` as full coverage.
 
 Secrets risk is the mirror image. The dangerous failure is not a secret in

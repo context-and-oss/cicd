@@ -50,11 +50,8 @@ func byoTestSource(label string, ran, passed bool, counts *TestCounts, errs, war
 // every row of a run the ratchet failed, and the rows' AND would no longer be
 // the envelope's verdict.
 //
-// No coverage at all is SKIPPED, not ERROR, matching coverageSource and the
-// ratchet's own fail-open rule: a declared report that was not written is a
-// warning in this module, and a row that called it an error would fail a
-// concern the envelope passes. The ratchet warning is counted on the row so a
-// reader sees the skip was said, not silent.
+// An initial run without a measurement records SKIPPED. Losing a measurement
+// after a baseline was supplied is a gated failure or an explicit advisory.
 func byoCoverageSource(ratchet ratchetOutcome, lines *int) SourceStatus {
 	row := SourceStatus{
 		ModuleName:    moduleName,

@@ -1,15 +1,15 @@
 # Application commit evidence
 
 `commit-monorepo.yml` runs the existing commit composite in application mode.
-Each app has its own caller workflow and GitHub run. Inputs live in that caller;
-there is no application manifest, automatic discovery or required package manager.
-The initial command adapters support Node and .NET, including a client with a
-server plugin. Regular callers of `commit.yml` retain repository mode.
+Each app has its own caller workflow and GitHub run. The caller lists the
+paths and commands for a Node app, a .NET app or both. Regular callers of
+`commit.yml` retain repository mode.
 
-SBOM generation, dependency vulnerability scanning and dependency licence
-assessment are intentionally disabled in this workflow for now. Evidence marks
-them as `SKIPPED` / not assessed, rather than clean or zero dependencies. Source
-licence declarations are still checked. A passing run covers only enabled checks.
+**Check the release before rollout.** The [working source](../../CHANGELOG.md#unreleased)
+adds application inventories, licence checks and automatic coverage comparison.
+On v6.5.1 these dependency checks are skipped and the bundle has no SBOM.
+Keep the repository dependency vulnerability check on both versions.
+A passing app run covers the work recorded for that application.
 
 Independent, self-contained app folders can use the ordinary commit module with
 `--src ./app-folder`, retaining normal dependency checks and SBOM generation.
@@ -54,19 +54,46 @@ Commands remain caller declarations: this pipeline cannot prove that a consumer
 script selected every intended test. There are no custom SBOM commands or
 repository-wide dependency scans standing in for app-scoped dependency evidence.
 
+## Dependencies and coverage
+
+Include the project manifests in `source-paths`. For each language in the
+test legs, inventory runs once with the first matching toolchain. Package
+managers use the full workspace to resolve references. Only manifests inside
+the declared paths become entry points.
+
+| Project | Required inputs | What goes into the inventory |
+|---|---|---|
+| Node | Repository-root npm lockfile or `pnpm-lock.yaml` and a pinned `packageManager` for pnpm | Installed production dependencies reachable from the selected projects, including transitive packages reached through workspace links and installed peers or optional dependencies. Development-only packages and local workspace links are excluded. |
+| .NET | Selected `.csproj` files, their project references and access to their feeds | Packages restored into an isolated directory for those projects, including transitive dependencies. Including a test project also includes its packages. |
+
+Node installs run with lifecycle scripts disabled. The workspace install can
+require registry access for other apps. Missing roots, unsupported lockfiles
+or a failed restore fail the inventory. A successful empty resolution is
+recorded with a warning and an explicit empty component list. Review warnings
+for missing licence metadata. The inventory describes resolved packages on
+the build platform. It does not prove which files shipped inside an archive.
+
+A successful default-branch push with measurements seeds the app baseline.
+Keep the caller filename and app ID stable. The [coverage gate](../how-to-guides/use-complete-pipeline.md#coverage-baseline-and-enforcement)
+compares each previously measured language. For direct Dagger calls, supply
+the app's previous `combined-evidence.json` with `--baseline`.
+
 ## Evidence contract
 
-Schema 1.5 adds optional `repo.appId` and `repo.sourcePaths`. Repository mode omits
-both. Application aggregation checks repository/commit provenance and stamps the
-declared app scope onto each part without discarding unknown native fields.
+Schema 1.5 adds optional `repo.appId` and `repo.sourcePaths`. Application
+aggregation checks checkout provenance and stamps the scope on each part.
+The bundle contains `combined-evidence.json`, SARIF with app-specific identities,
+`parts/` and machine-readable concern indexes.
 
-The bundle contains `combined-evidence.json`, native SARIF and individual evidence
-under `parts/`, with machine-readable concern indexes. It does not contain
-`sbom.cdx.json` or a placeholder empty inventory. A dedicated evidence part
-records `sbomGenerated: false`, `dependencyAssessment: not-assessed`, and scoped
-`SKIPPED` rows for SBOM, dependency vulnerabilities and dependency licences.
-Source licence evidence remains separate from the skipped dependency licence row.
-SARIF identities distinguish apps at the same commit.
+- Open `sbom.cdx.json` for the merged CycloneDX inventory. Check
+  `concerns/sbom.json` for every expected ecosystem before using a partial
+  result. No placeholder is written when no inventory could be produced.
+- In `concerns/licenses.json`, inspect the `application-dependencies` rows
+  separately from source declarations. The same licence policy applies to both.
+  `license-exclude` globs only match source paths. Package declarations stay
+  in scope.
+- `concerns/sca.json` records `SKIPPED` for application dependency vulnerability
+  assessment. The inventory alone cannot answer that question.
 
 `evidence-artifact` names the uploaded bundle, and `concerns-artifact` names
 `commit-concerns-<app-id>`, the app's [findings by concern](./findings-by-concern.md).
@@ -78,15 +105,30 @@ workflow fails and does not claim one was uploaded.
 
 Application mode has no report renderer, notification, dashboard, SARIF upload or
 dependency-tracking publication. Downstream consumers own presentation and delivery.
-There is no automatic affected-app selection, baseline lookup, Windows build
-orchestration, or cross-app aggregation. Archive scans cover output secrets;
-dependency assessments remain deferred regardless of artifact choice.
+There is no automatic affected-app selection, Windows build orchestration or
+cross-app aggregation. Archive scans cover output secrets.
 
 ## Verification
 
+From the downloaded evidence directory, check the app identity and declared
+paths first. Then compare a package that differs between two workspace apps.
+Each inventory should show only the version reachable from that app, unless
+its dependency graph genuinely needs both.
+
+```bash
+jq '{app: .repo.appId, paths: .repo.sourcePaths, passed,
+     dependencies: [.sources[] | select(.concern == "sbom" or .scope == "application-dependencies")
+                    | {tool, outcome, examined}]}' combined-evidence.json
+jq -r '.components[] | .purl // .name' sbom.cdx.json | sort
+```
+
+Look for a result for each declared language. An error in one inventory
+can leave a usable file from another language. Require the job and overall
+verdict to pass before using the package list for release decisions.
+
 The module unit suite exercises configuration, scope boundaries, native lint
-parsing, explicit dependency deferral and evidence identity. The
+parsing, dependency selection and evidence identity. The
 [application smoke](../../scripts/smoke/commit-apps.sh) exercises the shared
 modules against a pnpm workspace with two apps, shared code and a .NET plugin,
-including absence of SBOM output and a failing test command. It requires a working
+including distinct versions of the same dependency and a failing test command. It requires a working
 Docker/Dagger engine.

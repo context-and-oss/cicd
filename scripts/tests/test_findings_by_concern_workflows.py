@@ -17,10 +17,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # workflow -> (artifact name as written, report path, job id or None)
 REPORTING = {
-    ".github/workflows/precommit.yml": ("precommit-concerns", "./audit-evidence/comment.md", "precommit"),
-    ".github/workflows/commit.yml": ("commit-concerns", "./audit-evidence/comment.md", "commit"),
+    ".github/workflows/precommit.yml": ("precommit-concerns", "${{ steps.execute.outputs.evidence-path }}/comment.md", "precommit"),
+    ".github/workflows/commit.yml": ("commit-concerns", "${{ steps.execute.outputs.evidence-path }}/comment.md", "commit"),
     ".github/workflows/dast.yml": ("dast-concerns-${{ inputs.mode }}", "./dast-evidence/comment.md", "dast"),
-    ".github/workflows/dogfood-precommit.yml": ("precommit-dogfood-concerns", "./audit-evidence/comment.md", None),
+    ".github/workflows/dogfood-precommit.yml": ("precommit-dogfood-concerns", "${{ steps.execute.outputs.evidence-path }}/comment.md", None),
 }
 
 
@@ -59,7 +59,13 @@ class FindingsByConcernWorkflows(unittest.TestCase):
                 self.assertIn(f"name: {artifact}\n", up)
                 self.assertIn("path: ${{ runner.temp }}/cicd-concerns/\n", up)
                 self.assertIn("overwrite: true\n", up)
-                self.assertIn("if: always()\n", up)
+                ready = "always()"
+                if "steps.execute" in report:
+                    ready += " && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''"
+                    self.assertIn("EVIDENCE_DIR: ${{ steps.execute.outputs.evidence-path }}", steps[stage])
+                else:
+                    ready += " && steps.scan.outcome == 'success'"
+                self.assertIn(f"if: {ready}\n", up)
 
                 f = steps[footer]
                 self.assertIn("if: always() && steps.upload-concerns.outputs.artifact-id != ''\n", f)

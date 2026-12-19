@@ -100,7 +100,7 @@ Evidence producers do not make a CI gate merely by exporting successfully.
 The basic source and licence examples below enforce a fresh verdict. Other
 examples are **inspection recipes, not CI gates**; to enforce any of them,
 remove its stale output first, fail on export failure, and run
-`jq -e '.passed == true'` on **each** required fresh envelope. Missing or
+`jq -e -s 'length == 1 and .[0].passed == true'` on **each** required fresh envelope. Missing or
 malformed JSON must fail. Keep warnings, errors, suppressions, examined counts
 and per-source outcomes: `passed` is not a claim of clean or full-scope analysis.
 
@@ -114,7 +114,7 @@ dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-source \
   --src=. --fail-on=HIGH \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path=./evidence.json || exit 1
-jq -e '.passed == true' ./evidence.json >/dev/null || exit 1
+jq -e -s 'length == 1 and .[0].passed == true' ./evidence.json >/dev/null || exit 1
 ```
 
 Alternative scoped inspection only; not equivalent to whole-repository coverage:
@@ -319,7 +319,7 @@ dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-licenses
   --license-allow=notice --license-allow=unencumbered --fail-on=LOW \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path=./license-evidence.json || exit 1
-jq -e '.passed == true' ./license-evidence.json >/dev/null || exit 1
+jq -e -s 'length == 1 and .[0].passed == true' ./license-evidence.json >/dev/null || exit 1
 ```
 
 `LOW` blocks every out-of-policy licence finding; a higher severity threshold
@@ -329,7 +329,9 @@ allowlist for your use and retain existing controls until equivalent assessed
 scope and enforcement are configured and verified. Inspect dependency-coverage,
 SKIPPED/not-read and exclusion disclosures; a pass does not mean every dependency
 licence was read. [Application mode](../../docs/reference/commit-monorepo.md)
-checks source declarations only and defers dependency licence assessment.
+in the working source applies the policy to source declarations and to
+the licences declared in each supported application inventory. Check the
+`application-dependencies` rows for how many declarations were read.
 
 ### scan-taint
 
@@ -355,7 +357,7 @@ dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-taint \
   --src=. \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path=./taint-evidence.json || exit 1
-jq -e '.passed == true' ./taint-evidence.json >/dev/null || exit 1
+jq -e -s 'length == 1 and .[0].passed == true' ./taint-evidence.json >/dev/null || exit 1
 ```
 
 `--taint-gate=gate` enforces `--fail-on` (default `HIGH`). Warn mode passes

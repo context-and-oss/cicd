@@ -23,7 +23,7 @@ The CD Model consists of 12 distinct stages that guide software from code author
 The following diagram provides a compact view of all stages,
 using chevrons for regular stages and diamonds for approval gates (stages 1, 3, 9, 12):
 
-![CD Model Stages](../../../assets/cd-model/model.drawio.png){width=900}
+![CD Model Stages](../../../assets/cd-model/model.drawio.png)
 
 For detailed interactions between stages, environments, and quality gates, see the full canvas view:
 

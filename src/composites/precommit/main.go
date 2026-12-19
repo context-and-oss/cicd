@@ -125,6 +125,9 @@ func (m *Precommit) Run(
 	// Allowed per-language coverage drop (percentage points) before the ratchet trips.
 	// +default=1.0
 	tolerance float64,
+	// Override tolerance with zero. Generated clients omit zero-valued optional numbers.
+	// +optional
+	noCoverageDrop bool,
 	// Ratchet mode: "gate" fails the envelope on a tripped ratchet, "warn" only warns.
 	// +default="gate"
 	coverageGate string,
@@ -185,6 +188,16 @@ func (m *Precommit) Run(
 	// Maximum independent source check groups, and declared test legs, in flight, 1–4.
 	// +default=1
 	parallelism int,
+	// Install dependencies or compile once before lint and the selected test.
+	// Requires an explicit toolchain-image and prepare-language.
+	// +optional
+	prepareCmd string,
+	// Language of the prepared container (node or dotnet).
+	// +optional
+	prepareLanguage string,
+	// Label of the test leg to prepare. Required with test-legs.
+	// +optional
+	prepareTestLabel string,
 	// Prepared state supplied by a caller-owned Dagger pipeline.
 	// +optional
 	prepared *dagger.Container,
@@ -197,6 +210,16 @@ func (m *Precommit) Run(
 ) (*dagger.Directory, error) {
 	if err := validatePrecommitInputs(parallelism, nodeProjectLimit); err != nil {
 		return nil, err
+	}
+
+	supplied := prepared != nil || preparedImage != "" || preparedLanguage != "" || preparedTestLabel != ""
+	if err := validatePrecommitPreparation(supplied, prepareCmd, prepareLanguage, toolchainImage, prepareTestLabel, testCmd, testLegs); err != nil {
+		return nil, err
+	}
+	if prepareCmd != "" {
+		prepared = dag.Quality().Prepare(src, prepareCmd, toolchainImage, repoUrl, dagger.QualityPrepareOpts{
+			NpmFeedURL: npmFeedUrl, NpmFeedRouting: npmFeedRouting, NpmToken: npmToken, NugetFeedURL: nugetFeedUrl, NugetToken: nugetToken})
+		preparedLanguage, preparedTestLabel, preparedImage = prepareLanguage, prepareTestLabel, toolchainImage
 	}
 
 	// Source gate: quality, security, risk and (opt-in) intent all run via one
@@ -225,6 +248,7 @@ func (m *Precommit) Run(
 			CoveragePath:         coveragePath,
 			Baseline:             baseline,
 			Tolerance:            tolerance,
+			NoCoverageDrop:       noCoverageDrop || tolerance == 0,
 			CoverageGate:         coverageGate,
 			LicenseGate:          licenseGate,
 			LicenseAllow:         licenseAllow,

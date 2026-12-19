@@ -61,7 +61,13 @@ jq -e -s 'length == 1 and (.[0] | .passed == true and (.sources | length) > 0)' 
 Dagger can export a report even if tests fail or a tool couldn't run.
 The last line checks the verdict and requires tool results because v6.5.1
 can return a pass on an unrecognized tree. Review warnings and
-[check that tests ran](docs/how-to-guides/use-individual-modules.md#quality).
+[check that tests ran](docs/reference/index.md#require-tests-to-run).
+
+**In the [unreleased source](CHANGELOG.md#unreleased)**, native quality fails
+on absent language markers or no confirmed tests. The CI starters also
+[compare coverage automatically](docs/how-to-guides/use-complete-pipeline.md#coverage-baseline-and-enforcement)
+after a successful measured push. Use matching workflow and module releases
+before relying on those defaults.
 
 The module chooses tools by looking for these files in your project.
 
@@ -95,9 +101,9 @@ or pass `--artifact` to [a local run](docs/how-to-guides/use-complete-pipeline.m
 | Source only | `none` | No build inputs. The software bill of materials (SBOM) lists source dependencies. |
 
 [Verify the build before deployment](docs/how-to-guides/build-once.md).
-[Application mode for monorepos](docs/reference/commit-monorepo.md) has
-narrower scope. Keep separate dependency checks and inventory generation
-when using that mode.
+[Application mode for monorepos](docs/reference/commit-monorepo.md) has narrower
+scope. The unreleased source adds app inventories and dependency licence
+checks for Node and .NET. Keep the repository dependency vulnerability check.
 
 ### Availability and source access
 
@@ -210,7 +216,7 @@ src/
   composites/{precommit,commit,dast}/            ← pre-wired pipelines
   cross-cutting/{evidence,report,contract,      ← shared helpers
                  intent,pages}/
-  internal/{detect,evidence,sarif}/             ← shared Go packages (no Dagger)
+  internal/{concurrency,detect,evidence,sarif}/ ← shared Go packages (no Dagger)
 templates/{github-actions,azure-devops,local}/  ← copy-paste starters
 testdata/                                       ← fixture apps the CI smokes run against
   go-app/  node-app/  python-app/               ← one per auto-detected language
@@ -228,7 +234,7 @@ default.json                                    ← the Renovate preset consumer
 `"extends": ["github>context-and-oss/cicd"]` keeps a consumer's cicd pins current
 in whichever of the three pin shapes their pipeline uses.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to work on the repository,
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [scripts guide](scripts/README.md) to work on the repository,
 [docs/explanation/doctrine.md](docs/explanation/doctrine.md) for the engineering
 doctrine and [CLAUDE.md](CLAUDE.md) for the codebase guide.
 
@@ -236,7 +242,7 @@ doctrine and [CLAUDE.md](CLAUDE.md) for the codebase guide.
 
 ## Development
 
-Toolchain: Go 1.26.2, Python 3 (standard library only, for `scripts/`),
+Toolchain: Go 1.26.2, Python 3 with PyYAML for the workflow tests,
 Node.js 18 or later (the risk proxy's loopback tests, run by `make
 test-scripts` and the risk module's unit tests), git, jq, the
 Dagger CLI at the version `DAGGER_VERSION` names in `.github/workflows/ci.yml`,
@@ -256,7 +262,7 @@ make check-hooks    # refuse a clone where git would run no pre-push hook
 ```
 
 `make check-surface` is the defended repository-surface check: every path the
-[inventory](scripts/repo-inventory.json) declares active must exist, its local
+[inventory](scripts/repo-inventory.json) declares active must exist, readers must be able to reach the docs from this page, local
 links must resolve, its cicd pins must agree, and every Dagger command it
 documents must exist in module source. CI runs it on every push and PR.
 

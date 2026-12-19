@@ -172,19 +172,19 @@ Each test level operates within different process boundaries. Understanding thes
 
 Tests run in-process with the code artifact. No cross-process communication occurs.
 
-![L0-L1 Process Isolation](../../../assets/testing/process-isolation-l0l1.drawio.png){width=800}
+![L0-L1 Process Isolation](../../../assets/testing/process-isolation-l0l1.drawio.png)
 
 ### L2: Multi-Process/Container
 
 Tests involve multiple processes or containers, including the production container and L2 test containers, with test orchestration coordinating them.
 
-![L2 Process Isolation](../../../assets/testing/process-isolation-l2.drawio.png){width=800}
+![L2 Process Isolation](../../../assets/testing/process-isolation-l2.drawio.png)
 
 ### L3: Cloud Environment
 
 Tests run against distributed deployments across cloud infrastructure, with test orchestration reaching into PLTE environments.
 
-![L3 Process Isolation](../../../assets/testing/process-isolation-l3.drawio.png){width=800}
+![L3 Process Isolation](../../../assets/testing/process-isolation-l3.drawio.png)
 
 ---
 
@@ -192,7 +192,7 @@ Tests run against distributed deployments across cloud infrastructure, with test
 
 The following diagram provides a complete view of the test taxonomy matrix, showing test levels across all CD stages with shift-left and shift-right indicators.
 
-![Complete Test Taxonomy Matrix](../../../assets/testing/taxonomy.drawio.png){width=1000}
+![Complete Test Taxonomy Matrix](../../../assets/testing/taxonomy.drawio.png)
 
 ---
 

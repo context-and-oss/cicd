@@ -12,8 +12,9 @@ Teams notification is optionally posted. Artifacts are built and scanned but
 never published — each consumer repo owns its own deployment.
 
 With `--app-id`, `Run` branches to `runApp` before calling stage-2. Explicit
-application legs and scoped scanners replace repository discovery; dependency
-vulnerability/licence assessment and SBOM generation are deferred. Read the
+application legs and scoped checks replace repository discovery. Resolve one
+inventory per test language and check declared licences separately from source
+files. Application dependency vulnerability assessment is skipped. Read the
 [application-mode coverage contract](../../../docs/reference/commit-monorepo.md);
 the repository-mode artifact table below does not apply to that path.
 

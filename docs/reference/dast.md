@@ -160,7 +160,7 @@ Dagger call and returns the audit `Directory` (`combined-evidence.json`,
 a runner-backed Service out of the graph the CLI later exports.
 
 Successful export is not gate enforcement. A CI caller must clean stale output,
-fail on either export failure, and require `jq -e '.passed == true'` for both
+fail on either export failure, and require `jq -e -s 'length == 1 and .[0].passed == true'` for both
 the fresh scan envelope and `combined-evidence.json`. Missing/malformed evidence
 is failure. See the [complete composite caller](../../src/composites/dast/README.md#usage).
 Retain warnings, non-runs, rule settings and examined/provenance metadata even

@@ -1,8 +1,8 @@
 # scripts/
 
 The repository's checks, release machinery and generators. Python helpers
-import only the standard library, but their external commands have separate
-prerequisites: Git and bash for repository helpers, `gh` for release/API checks,
+use the standard library. The workflow tests also import PyYAML.
+External tools include Git and Bash for repository helpers, `gh` for release/API checks,
 Go and golangci-lint for Go validation, Node.js 18+ for proxy loopback tests,
 and Dagger plus a running Docker daemon for module development and behavioural
 smokes. Evidence and release shell helpers also use jq. See
@@ -16,11 +16,11 @@ could not be asked (a tool missing, a network call failed). 2 is never a pass,
 and no check has an override flag. `make` targets wrap the common ones; `make
 help` lists them.
 
-## Gates run on every push (`lint-repo`)
+## Repository checks
 
 | Script | Logic | What it refuses |
 |--------|-------|-----------------|
-| `check-repo-surface.py` | `repo_surface.py`, `repo-inventory.json` | A declared path that is missing, a local link that does not resolve, cicd pins that disagree, a documented Dagger command that does not exist, an active document nobody declared, a workflow action the Actions policy would block |
+| `check-repo-surface.py` | `repo_surface.py`, `repo-inventory.json` | A declared path that is missing, a broken local link, an unreachable guide or module README, cicd pins that disagree, a documented Dagger command that does not exist, an active document nobody declared, a workflow action the Actions policy would block |
 | `check-workflow-pins.py` | `_pin_targets.py` | The release-blocking subset of the above: pins and commands in the consumer-facing workflows and templates |
 | `check-runtime-image-pins.py` | `runtime_images.py`, `runtime-images.json` | A container image cicd selects on its own behalf that is not digest-pinned, declared and covered by a Renovate group (ADR-004) |
 | `check-ado-templates.py` | `ado_templates.py` | An Azure DevOps template that does not gate, leaks a credential, or splices a `$(VAR)` macro into a shell line |
@@ -35,6 +35,9 @@ help` lists them.
 
 | Script | Logic | What it does |
 |--------|-------|--------------|
+| [Consumer guard](../.github/actions/consumer-guard/action.yml) | `consumer_guard.py` | Dispatches three repositories for the merged SHA and checks all four exercise jobs. [Configure advisory or required mode](../CONTRIBUTING.md#consumer-checks-before-tagging) |
+| `ci/tag-candidate.sh` | | Refuses to tag if either the local checkout or remote `main` has moved since the guard captured the candidate |
+| `check-release-candidate.py` | `release_candidate.py` | [Rehearses four synthetic profiles offline](#rehearse-a-candidate-offline) without dispatching jobs or authorizing a tag |
 | `check-release-bump.py` | `release_bump.py` | Derives the required bump from `git log` and refuses when git-cliff disagrees |
 | `check-release-gate.py` | `release_gate.py` | Asks GitHub whether a ruleset really requires `ci` on `main`, and whether a delivered release PR merged through it |
 | `check-release-handoff.py` | `release_handoff.py` | Reports a `main` pinned to a version no tag names |
@@ -47,6 +50,48 @@ help` lists them.
 
 The doctrine behind these, with the incidents that earned each check, is in
 [CLAUDE.md](../CLAUDE.md#the-release-pipeline) and the specs it links.
+
+### Rehearse a candidate offline
+
+Use this check to inspect retained evidence from synthetic projects.
+The [hosted guard](../CONTRIBUTING.md#consumer-checks-before-tagging)
+runs the commit module directly before the tag exists. Its three target
+repositories do not need to produce this layout. A local pass cannot
+replace a hosted result or change the configured release policy.
+
+Run `python3 -m unittest scripts.tests.test_consumer_guard scripts.tests.test_release_candidate`
+to exercise both paths locally. The tests use simulated dispatches, local
+Git repositories and generated bundles.
+
+For a trusted download, set `SHA` to the full 40-character cicd commit and
+`DIR` to the parent of the four profile directories. Run
+`python3 scripts/check-release-candidate.py --candidate "$SHA" --results "$DIR"`.
+The checker reads the evidence and packages without extracting them.
+
+Each directory below contains a `result.json` and one subdirectory per call.
+The names describe the synthetic sandbox layout only.
+
+| Directory | Calls | Required sandbox checks | Outputs to retain |
+|---|---|---|---|
+| `portal` | `precommit`, `commit` | `database-test` | Both languages in each report, with the no-artifact attestation on commit only |
+| `extension` | `source` | `npm-ci`, `test`, `chromium`, `firefox` | `chromium.zip` and `firefox.zip` alongside the result, each containing `manifest.json` and `extension.js` |
+| `scheduler` | `commit` | `prepare`, `test`, `cobertura`, `build` | .NET coverage and an archive containing `api/App.dll` and `web/index.html` |
+| `planner` | `commit` | `test`, `json-coverage`, `build`, `simulated-host` | Node coverage and an archive containing a single `solution-X.Y.Z.zip` with `solution.xml` and `web/app.js` |
+
+Record `profile` (the directory name), `candidateSha`, the sandbox's own
+`sourceSha`, `repoUrl`, `branch`, `runUrl`, numeric `attempt`, `conclusion`,
+`checks` (name to conclusion) and `calls` (call name to record). The extension
+also records its own `tests` counts. Require `success` for every conclusion.
+For each call retain `conclusion`, `moduleSha`, `workflowSha` (except for
+standalone source) and the evidence file's hex `evidenceSha256`. Put
+`combined-evidence.json` or standalone `source.json` in the call directory.
+For archive calls put the entire verified build bundle there.
+
+Collect revisions from the nested workflow and the module invocation.
+Copying the requested SHA into the result would hide a released module
+pin. The offline checker can compare these observations but cannot
+authenticate their origin. Both paths reject all-zero commit IDs and
+ambiguous JSON with duplicate fields.
 
 ## Generators and the inventory
 

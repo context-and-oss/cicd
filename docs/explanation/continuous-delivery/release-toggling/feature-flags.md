@@ -12,7 +12,7 @@ This is a **Stage 12 (Release Toggling)** concern - distinct from deployment (St
 
 The following diagram illustrates the six-phase feature flag lifecycle, from creation through removal, along with flag types and best practices for each phase.
 
-![Feature Flag Lifecycle](../../../assets/assisted/10-feature-flags-lifecycle.drawio.png){width=900}
+![Feature Flag Lifecycle](../../../assets/assisted/10-feature-flags-lifecycle.drawio.png)
 
 | Phase     | Duration   | Actions                                |
 | --------- | ---------- | -------------------------------------- |

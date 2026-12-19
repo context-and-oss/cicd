@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func byTool(rows []SourceStatus) map[string]SourceStatus {
@@ -308,5 +309,18 @@ func TestASecondStageFailureIsStillAScanFailure(t *testing.T) {
 				t.Fatalf("row outcome = %q, want %q", rows[0].Outcome, wantOutcome)
 			}
 		})
+	}
+}
+
+func TestToolTimesAreIndependentOfVerdicts(t *testing.T) {
+	start := time.Now().Add(-time.Second)
+	var zero int64
+	rows := perToolSources(scopeSource, SeverityHigh,
+		toolResult{Name: "first", Err: errors.New("failed"), DurationMS: elapsedMillis(start)},
+		toolResult{Name: "fast", DurationMS: &zero},
+		toolResult{Name: "legacy"})
+	if rows[0].DurationMS == nil || *rows[0].DurationMS < 1000 || rows[0].Passed ||
+		rows[1].DurationMS == nil || *rows[1].DurationMS != 0 || !rows[1].Passed || rows[2].DurationMS != nil {
+		t.Fatalf("unexpected times or verdicts: %+v", rows)
 	}
 }

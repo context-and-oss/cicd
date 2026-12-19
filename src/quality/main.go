@@ -60,6 +60,18 @@ func (m *Quality) Check(
 	// +default="0"
 	// +optional
 	coverageMinLines int,
+	// Previous successful coverage from this workflow.
+	// +optional
+	baseline *dagger.File,
+	// Maximum permitted drop in percentage points.
+	// +default="1.0"
+	tolerance float64,
+	// Override tolerance with zero. Generated clients omit zero-valued optional numbers.
+	// +optional
+	noCoverageDrop bool,
+	// gate or warn.
+	// +default="gate"
+	coverageGate string,
 	// Run lint only — skip the per-language test step entirely. For repos
 	// that execute their own test command via Test (BYO test, ADR-002), this
 	// keeps the vanilla lint baseline without a redundant test run.
@@ -77,6 +89,15 @@ func (m *Quality) Check(
 	if err := validateCheckInputs(prepared != nil, lintOnly, preparedLanguage, nodeProjectLimit,
 		npmFeedUrl, npmFeedRouting, npmToken != nil, nugetFeedUrl, nugetToken != nil); err != nil {
 		return nil, err
+	}
+	if tolerance < 0 || (coverageGate != "gate" && coverageGate != "warn") {
+		return nil, fmt.Errorf("coverage requires non-negative tolerance and a gate or warn mode")
+	}
+	if noCoverageDrop {
+		tolerance = 0
+	}
+	if lintOnly && baseline != nil {
+		return nil, fmt.Errorf("lint-only cannot evaluate a baseline; supply it to the test command")
 	}
 	start := time.Now()
 	threshold := Severity(failOn)
@@ -113,6 +134,14 @@ func (m *Quality) Check(
 
 	env := buildCheckEnvelope(fold, names, repo, threshold, start)
 
+	if !lintOnly {
+		var doc baselineDoc
+		if baseline != nil {
+			doc.Present = true
+			doc.Raw, doc.ReadErr = baseline.Contents(ctx)
+		}
+		applyNativeBaseline(env, doc, tolerance, coverageGate == "warn")
+	}
 	data, err := json.Marshal(env)
 	if err != nil {
 		return nil, fmt.Errorf("marshal evidence: %w", err)

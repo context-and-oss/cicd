@@ -11,7 +11,7 @@ including stages, gates, environments, and test level indicators.
 
 ## Start Elements
 
-![Start Elements](../../../assets/cd-model/legend-start.drawio.png){width=150}
+![Start Elements](../../../assets/cd-model/legend-start.drawio.png)
 
 Start elements indicate entry points into the CD Model workflow.
 
@@ -19,7 +19,7 @@ These represent where work begins, typically when an engineer starts authoring c
 
 ## Automated Quality Gates
 
-![Automated Quality Gates](../../../assets/cd-model/legend-gate.drawio.png){width=150}
+![Automated Quality Gates](../../../assets/cd-model/legend-gate.drawio.png)
 
 Automated quality gates are checkpoints that validate specific criteria before allowing progression to the next stage.
 
@@ -36,7 +36,7 @@ If quality gates fail, the pipeline stops, preventing defects from progressing f
 
 ## Signoff Points
 
-![Signoff Points](../../../assets/cd-model/legend-signoff.drawio.png){width=150}
+![Signoff Points](../../../assets/cd-model/legend-signoff.drawio.png)
 
 Signoff points represent formal approvals required at critical stages.
 
@@ -51,7 +51,7 @@ See [Compliance](compliance.md#signoff-gates) for detailed signoff gate descript
 
 ## Exploration Activities
 
-![Exploration Activities](../../../assets/cd-model/legend-explore.drawio.png){width=150}
+![Exploration Activities](../../../assets/cd-model/legend-explore.drawio.png)
 
 Exploration activities represent human-driven validation that complements automated testing.
 
@@ -64,7 +64,7 @@ Exploration activities represent human-driven validation that complements automa
 
 ## Execution Hosts
 
-![Execution Hosts](../../../assets/cd-model/legend-env-agent.drawio.png){width=150}
+![Execution Hosts](../../../assets/cd-model/legend-env-agent.drawio.png)
 
 Execution hosts are where automation is executed:
 
@@ -76,7 +76,7 @@ Execution hosts are where automation is executed:
 
 ## Production-Like Test Environments (PLTE)
 
-![PLTE Environments](../../../assets/cd-model/legend-env-plte.drawio.png){width=150}
+![PLTE Environments](../../../assets/cd-model/legend-env-plte.drawio.png)
 
 PLTEs are isolated environments that emulate production characteristics, optimally ephemeral.
 
@@ -105,31 +105,31 @@ Test levels are represented using color-coded ovals that indicate the execution 
 
 ### L0-L1: Unit/Component Tests
 
-![L0-L1 Test Level](../../../assets/testing/legend-L0-L1.drawio.png){width=150}
+![L0-L1 Test Level](../../../assets/testing/legend-L0-L1.drawio.png)
 
 Blue ovals representing fast, in-process unit and component tests.
 
 ### L2: Emulated System Tests
 
-![L2 Test Level](../../../assets/testing/legend-L2.drawio.png){width=150}
+![L2 Test Level](../../../assets/testing/legend-L2.drawio.png)
 
 Yellow oval representing integration-level emulated system testing.
 
 ### L3: In-Situ Vertical Tests
 
-![L3 Test Level](../../../assets/testing/legend-L3.drawio.png){width=150}
+![L3 Test Level](../../../assets/testing/legend-L3.drawio.png)
 
 Orange oval representing in-situ vertical testing in PLTE environments.
 
 ### L4: Production Tests
 
-![L4 Test Level](../../../assets/testing/legend-L4.drawio.png){width=150}
+![L4 Test Level](../../../assets/testing/legend-L4.drawio.png)
 
 Red oval representing production testing and live verification.
 
 ### HE2E: Horizontal E2E (Anti-Pattern)
 
-![HE2E Anti-Pattern](../../../assets/testing/legend-he2e.drawio.png){width=150}
+![HE2E Anti-Pattern](../../../assets/testing/legend-he2e.drawio.png)
 
 Green rounded rectangle identifying shared pre-production anti-pattern.
 

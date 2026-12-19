@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const appDependencyDeferralWarning = "Dependencies: NOT ASSESSED — SBOM generation, dependency vulnerability scanning and dependency licence assessment are intentionally disabled in the monorepo workflow pending reliable per-application dependency scoping. A passing run covers only the enabled checks."
+const appDependencyDeferralWarning = "Dependencies: NOT ASSESSED — the caller explicitly omitted application inventory and dependency assessments. A passing run covers only the enabled checks."
 
 // Deferred work is a deliberate, non-gating skip, never a clean measurement.
 // Refuse incoming inventory data rather than silently discarding it.
@@ -31,6 +31,29 @@ func deferredAppDependencies(envs []*envelope, repo repoContext, now time.Time) 
 			Warnings: []string{appDependencyDeferralWarning}})
 	}
 	return e, nil
+}
+
+// An application inventory can answer which packages were resolved without
+// answering every question about them. Never infer an assessment from a list.
+func appInventoryStatus(envs []*envelope, repo repoContext, now time.Time) (*envelope, bool) {
+	inventory, answered := false, false
+	for _, part := range envs {
+		inventory = inventory || len(part.CycloneDXReport) > 0
+		for _, row := range envelopeRows(part) {
+			answered = answered || row.Concern == ConcernSCA
+		}
+	}
+	if answered {
+		return nil, inventory
+	}
+	const message = "Application dependency vulnerability assessment is not included. Retain the existing repository check."
+	status := &envelope{SchemaVersion: evidenceSchemaVersion, ModuleName: moduleName, Stage: "commit",
+		Repo: repo, TimestampUTC: now.UTC(), Tool: toolInfo{Name: "application-scope"}, Passed: true, Outcome: OutcomeSkipped,
+		Warnings: []string{message}, Concern: ConcernSCA}
+	status.Sources = []SourceStatus{{ModuleName: moduleName, Stage: "commit", Tool: status.Tool.Name,
+		Scope: "application-dependencies", Concern: ConcernSCA, Passed: true, Outcome: OutcomeSkipped,
+		WarningsCount: 1, Warnings: status.Warnings}}
+	return status, inventory
 }
 
 // Enrich only provenance. Preserve unknown producer fields and native payloads.

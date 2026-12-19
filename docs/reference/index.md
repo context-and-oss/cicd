@@ -15,6 +15,74 @@ Information-oriented technical facts. For task-oriented recipes see
   the artifact that carries them, what each field says, how to read a zero, and
   the commands from a pull request to one concern's findings.
 
+### Read a verdict
+
+Start with `combined-evidence.json` in a composite export or the JSON file
+from an individual check. The same field can answer different questions from
+the workflow's exit status.
+
+```bash
+jq '{passed, outcome, errors, warnings, coverageRatchet,
+     checks: [.sources[]? | {tool, passed, outcome, durationMs, examined, omitted}]}' combined-evidence.json
+```
+
+| What you see | What to check next |
+|---|---|
+| No file, invalid JSON or a missing boolean `passed` | Check the export step and stop the job. A previous run's verdict belongs to that run. |
+| `passed: false`, zero findings | Read `errors` and the failing source rows. A failed test, a coverage threshold or a tool that couldn't run can all block the job. |
+| `passed: true` with findings | Check the severity threshold and any warning-only policies. `NONE` still fails a required check that couldn't run. |
+| `SKIPPED`, missing outcome, or a zero count | Inspect `warnings`, `examined.partial`, `omitted` and `concerns/index.json` → `notAnswered`. An absent outcome means the producer supplied no outcome. |
+| Coverage never blocks | Check `coverageByLanguage`, `coverageBaselineByLanguage` and `coverageRatchet`. [Seed the baseline](../how-to-guides/use-complete-pipeline.md#coverage-baseline-and-enforcement) and test a deliberate drop. |
+
+In the unreleased source the job summary shows a Duration column when
+at least one source reports a time. `sources[].durationMs` measures wall
+time in milliseconds. Zero means less than a millisecond. An omitted
+value appears as “not measured”. A skipped tool may have timed its
+applicability check. Operations can overlap or share setup, so adding
+the rows does not give the total runtime. Source inventory time covers
+assembling the inventory from the dependency result. The dependency
+row carries the time spent resolving packages.
+
+The aggregate outcome can be `SKIPPED` when some checks ran and others
+skipped. For example, tests can pass without reporting coverage. Check
+the required source rows and the per-language counts before accepting a run.
+
+If export produced no Markdown report, the job summary points to the
+export step. Missing verdict JSON still fails the gate.
+
+The combined findings list is capped at 1,000. Use `findingsCount` for the
+reported total, `concerns/` for the breakdown and `parts/index.json` to locate
+individual envelopes. [Extract a native report](../../src/cross-cutting/report/README.md)
+from a part that carries it. In custom pipelines, supply every required part to
+`evidence wrap` and check for missing inputs before aggregation. In the unreleased
+source, an empty or entirely skipped set fails. A successful optional check
+cannot tell you whether another required part went missing.
+
+### Require tests to run
+
+The unreleased native check fails if detection finds no supported language,
+or a native runner cannot confirm at least one executed test. This also applies
+at `--fail-on NONE`. Use the applicable modules individually on docs-only trees.
+A caller-supplied command can have a custom output format. Explicit counts
+showing only skips or zero tests fail, while an unrecognized format leaves the
+command's exit status as the evidence.
+
+For workflows that require Go tests, add this after export. An absent
+count, a failing verdict or an entirely skipped suite fails the check.
+
+```bash
+jq -e -s 'length == 1 and (.[0] |
+  .passed == true and
+  (.testsByLanguage.go.passed | type == "number" and . > 0) and
+  .testsByLanguage.go.failed == 0
+)' combined-evidence.json >/dev/null
+```
+
+For the [first check](../../README.md#run-your-first-check), use
+`"$audit/quality.json"` as the input file. Adapt the language key to the
+counts your runner reports. A single passing test only establishes that
+some tests ran. Keep any existing checks for required suites or minimum coverage.
+
 ## Supply chain
 
 - [Runtime tool images](./runtime-images.md) — which container images cicd runs,
@@ -36,10 +104,11 @@ Information-oriented technical facts. For task-oriented recipes see
   check list instead of going red; what we measured, and the budget that guards
   it.
 
-## Non-container (archive) surface
+## Source checks and artifact builds
 
-Added by the non-container-artifacts feature; the image-path functions are
-documented in each module's `README.md`.
+These tables cover common inputs. See the [module map](../../README.md#module-reference)
+and the full [precommit](../../.github/workflows/precommit.yml) and
+[commit](../../.github/workflows/commit.yml) workflow definitions for the complete interfaces.
 
 ### Module functions
 
@@ -68,6 +137,8 @@ merge is fail-dominant. SBOMs appear under the envelope key
 
 | Workflow | Input | Default | Notes |
 |----------|-------|---------|-------|
+| `precommit.yml`, `commit.yml` | `prepare-cmd`, `prepare-language` | — | [Prepare once](../how-to-guides/build-once.md#configure-shared-preparation) for `node` or `dotnet` with an explicit image and test command or legs. Precommit support is unreleased |
+| `precommit.yml`, `commit.yml` | `prepare-test-label` | — | Required with preparation and `test-legs`. Select one matching language and image |
 | `precommit.yml` | `test-cmd` | — | enables witnessed BYO test execution |
 | `precommit.yml` | `test-legs` | — | witnessed BYO test execution, one leg per language (JSON array); excludes `test-cmd` |
 | `precommit.yml` | `coverage-path` | — | coverage file the test command writes |
@@ -83,44 +154,57 @@ merge is fail-dominant. SBOMs appear under the envelope key
 | `commit.yml` | `output-path` | — | artifact directory relative to src; required when `artifact=archive` |
 | `commit.yml` | `sast-rulesets`, `include`, `test-cmd`, `test-legs`, feeds | — | source-gate passthrough (heavy SAST pack by default) |
 | `commit.yml` | `coverage-path` | empty | report written by `test-cmd`, e.g. `coverage/coverage-summary.json`; relative to the test working directory or absolute inside its container. With `test-legs`, use each leg's `coveragePath` instead; combining both is refused |
-| `commit.yml` | `coverage-gate` | empty | opt-in ratchet: empty fetches no baseline; `warn` or `gate` fetches one (see below). Other values fail the step |
+| `commit.yml`, `commit-monorepo.yml` | `coverage-gate` | `gate` | Compare native or caller-supplied measurements. Use `warn` for advice or an empty string to disable lookup |
 | `commit.yml` | `coverage-tolerance` | `1.0` | allowed pct-point drop; only used with `coverage-gate` |
 | `commit.yml` | `toolchain-image`, `fail-on`, DT vars | — | as above |
 
-The commit workflow **measures** BYO coverage; the regression ratchet is opt-in.
-With `coverage-gate` empty (the default) it fetches no baseline and the ratchet is
-skipped. With `warn` or `gate` it fetches the newest `commit-evidence-*` artifact
-from a successful default-branch run of the same top-level caller workflow, as
-precommit does; no baseline is a fail-open bootstrap. The ratchet is not a
-substitute for consumer-owned thresholds, so keep those in the test command. Use a supported report (for Vitest, enable the `json-summary` reporter),
-not terminal output or LCOV. An omitted path leaves coverage unmeasured; a missing
-report warns and records skipped coverage rather than inventing a percentage.
-Malformed reports retain the engine's error/warning semantics; configuring a path
-is not proof that coverage was measured.
+**The defaults above describe the working source.** In v6.5.1 commit lookup
+was opt-in, native tests lacked comparison, and the precommit starter excluded
+main pushes. See the [upgrade notes](../../CHANGELOG.md#unreleased).
 
-The precommit workflow fetches the coverage baseline from the most recent
-successful default-branch run's `precommit-evidence-*` artifact; missing
-baseline = fail-open bootstrap (ADR-003). Azure DevOps templates expose the
-same flags but no baseline fetch yet (TODO, ADR-003).
+GitHub Actions looks back through up to 30 successful default-branch pushes
+of the same caller and selects an earlier retained measurement for this job
+and app. Azure templates look for the previous successful non-PR build of
+the same definition on `COVERAGE_BRANCH` (default `refs/heads/main`). An
+initial run with no eligible measurement can seed the baseline. A failed
+lookup or invalid evidence blocks a gated comparison. Inspect warnings when
+artifacts expire or a workflow name, app ID or definition changes.
+
+Both native and caller-supplied tests compare every previously measured
+language. A drop greater than the tolerance, a missing language or an
+unusable supplied baseline fails in `gate` mode. In `warn` mode the module
+reports the problem. A new language joins on its first measured successful
+push. A relative threshold permits successive small drops. Keep your
+absolute minimum. Set `coverage-tolerance` to `"0"` to reject any drop.
+Generated Go clients that omit zero-valued options can use `NoCoverageDrop:
+true` when calling Stage 2 or quality directly.
+
+For custom commands, provide a supported report such as
+Vitest's `json-summary` at `coverage-path` or per-leg `coveragePath`.
+See [setup and verification](../how-to-guides/use-complete-pipeline.md#coverage-baseline-and-enforcement).
 
 ### Reusable workflow outputs
 
-Both reusable workflows declare the same six `workflow_call` outputs — the
-consumption seam for callers (ADR-006): read `needs.<job>.outputs.*` instead of
-reconstructing cicd's internals. Jobs reading them need `if: always()`, because
-a tripped gate fails the calling job. The gate step writes its outputs before
-either of its exit paths, so a tripped or crashed gate still reports
-`passed=false` rather than an empty string.
+Read `needs.<job>.outputs.*` in a dependent job. Use `if: always()` for
+diagnostics after a gate failure. Require a successful job and an explicit
+`passed == 'true'` before deploying. A skipped or cancelled job can leave
+outputs empty. See [the report handoff contract](../decisions/ADR-006-the-consumer-publishes-release-reports.md).
+
+The repository-mode precommit and commit workflows share these outputs.
 
 | Output | Value | Notes |
 |--------|-------|-------|
-| `evidence-artifact` | `commit-evidence-<sha>` / `precommit-evidence-<sha>` | name of the uploaded evidence artifact (`combined-evidence.json`, `findings.sarif`, `sbom.cdx.json`, `comment.md`). 90-day retention — publish elsewhere for anything longer-lived |
+| `evidence-artifact` | `commit-evidence-<sha>` / `precommit-evidence-<sha>` | check the upload succeeded before downloading by name (`combined-evidence.json`, `findings.sarif`, `sbom.cdx.json`, `comment.md`). 90-day retention — publish elsewhere for anything longer-lived |
 | `concerns-artifact` | `commit-concerns` / `precommit-concerns` | name of the uploaded [findings-by-concern](./findings-by-concern.md) artifact: `concerns/index.json` and one JSON file per concern with its findings and the run. Empty when nothing was uploaded |
-| `passed` | `true` \| `false` | combined verdict; `false` also covers a gate that could not run |
+| `passed` | `true` \| `false` | combined verdict. Commit also requires a successful candidate upload for `container` or `archive` |
 | `findings-count` | integer | total findings across all gates |
 | `findings-by-severity` | compact JSON object | e.g. `{"HIGH":2,"LOW":5}` |
 | `coverage-ratchet` | string | `pass` \| `fail` \| `skipped:<reason>`, empty when no ratchet ran |
-| `gates` | compact JSON array | per-gate status from the envelope's `sources[]`: `{moduleName, stage, tool, passed, findingsCount, errorsCount, warningsCount}` per source envelope |
+| `gates` | compact JSON array | the full `sources[]` array, including tool, verdict, counts and any scope or outcome metadata the producer supplied |
+
+Commit also returns [`build-artifact` and `build-artifact-id`](../how-to-guides/build-once.md#deploy-the-exact-assessed-bytes)
+for the uploaded candidate. Both are empty for `none` or when no candidate
+was uploaded. Use the ID to select the exact build.
 
 `check_workflow_output_chain` (`scripts/repo_surface.py`) verifies each
 declared output resolves through its job output to a step that actually writes

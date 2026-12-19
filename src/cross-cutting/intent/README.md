@@ -42,7 +42,7 @@ dagger -m github.com/context-and-oss/cicd/src/cross-cutting/intent@v6.5.3 call c
   --branch "$(git branch --show-current)" \
   --repo-url https://github.com/example/repo \
   export --path=./intent-evidence.json || exit 1
-jq -e '.passed == true' ./intent-evidence.json >/dev/null || exit 1
+jq -e -s 'length == 1 and .[0].passed == true' ./intent-evidence.json >/dev/null || exit 1
 
 # Inspection only, not a CI gate: audit every artifact without a diff
 dagger -m github.com/context-and-oss/cicd/src/cross-cutting/intent@v6.5.3 call check \

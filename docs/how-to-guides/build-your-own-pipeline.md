@@ -34,6 +34,7 @@ cd ..  # return to the application root for the ./ci commands below
 
 ## Compose module calls
 
+Replace the generated example in `ci/main.go` with the following code.
 Use the generated Go client to call each imported module. This example creates a
 custom PR gate that runs quality, source security, risk validation, and evidence
 wrapping:
@@ -88,15 +89,16 @@ func (m *AppCi) PrGate(
 Run it:
 
 ```bash
-rm -rf ./audit-evidence &&
+audit=$(mktemp -d) &&
+echo "Evidence directory: $audit" &&
 dagger -m ./ci call pr-gate \
   --src . \
   --fail-on HIGH \
   --commit-sha "$(git rev-parse HEAD)" \
   --branch "$(git branch --show-current)" \
   --repo-url "https://github.com/your-org/your-repo" \
-  export --path ./audit-evidence &&
-jq -e '.passed == true' ./audit-evidence/combined-evidence.json > /dev/null
+  export --path "$audit" &&
+jq -e -s 'length == 1 and .[0].passed == true' "$audit/combined-evidence.json" > /dev/null
 ```
 
 Exporting is not grading: the fresh combined envelope must pass. Preserve warnings,
@@ -132,6 +134,11 @@ shape as the existing modules. At minimum, include:
 
 Use `cross-cutting/evidence` to wrap several evidence files into one audit
 directory with `combined-evidence.json`, `findings.sarif`, and `sbom.cdx.json`.
+The example always supplies three checks. If you select checks dynamically,
+reject a missing required input or an empty list before calling `Wrap`. The
+working source rejects empty and entirely skipped runs. On v6.5.1 an empty
+list can still produce `passed: true`. Inspect the
+[verdict and scope](../reference/index.md#read-a-verdict) together.
 
 ### The version rule
 
@@ -201,7 +208,7 @@ jobs:
       - name: Gate on the verdict
         # dagger call exits 0 whatever the verdict; it is in the file. A
         # missing file or a missing `passed` fails here too.
-        run: jq -e '.passed == true' ./audit-evidence/combined-evidence.json > /dev/null
+        run: jq -e -s 'length == 1 and .[0].passed == true' ./audit-evidence/combined-evidence.json > /dev/null
 
       - name: Upload evidence
         if: always()
@@ -255,7 +262,7 @@ steps:
         export --path ./audit-evidence
     displayName: Run custom PR gate
 
-  - bash: jq -e '.passed == true' ./audit-evidence/combined-evidence.json > /dev/null
+  - bash: jq -e -s 'length == 1 and .[0].passed == true' ./audit-evidence/combined-evidence.json > /dev/null
     displayName: Gate on the verdict
 
   - publish: ./audit-evidence

@@ -53,17 +53,8 @@ type checkFold struct {
 // detectLanguages produced is about work this run is not going to do, and a
 // reader needs it before the findings.
 //
-// A language set that resolves to zero entries runs no leg at all, so AllRan
-// stays vacuously true, Errs stays empty, and gatedPassed(true, true, …)
-// returns passed=true over a repository where nothing was linted and no test
-// ran — an envelope indistinguishable from one where every leg ran and found
-// nothing. It cannot be a caller mistake any more (resolveIncludeNames makes
-// an unrecognised --include name a hard error, so a non-empty include always
-// resolves to at least one language), which is exactly why it is disclosed
-// rather than failed: what is left is auto-detection on a tree with no marker
-// file, which is a legitimate state for a documentation-only repository or
-// one written in a language this module does not lint. See include.go for the
-// argument, and intent.Check's `intent-gate: NOT REQUIRED …` for the precedent.
+// An empty discovery is a non-run, even at NONE. Preserve the search details
+// so a caller can distinguish a missing marker from a failing test.
 func newCheckFold(langs []string, detectWarnings []string) *checkFold {
 	f := &checkFold{
 		LintPassed:          true,
@@ -77,7 +68,8 @@ func newCheckFold(langs []string, detectWarnings []string) *checkFold {
 		Diagnostics:         map[string]json.RawMessage{},
 	}
 	if len(langs) == 0 {
-		f.Warnings = append(f.Warnings, noLanguageDetectedWarning())
+		f.AllRan = false
+		f.Errs = append(f.Errs, noLanguageDetectedError())
 	}
 	return f
 }
@@ -161,6 +153,12 @@ func (f *checkFold) addLint(lang string, env *envelope, ran bool, err error) {
 // addTest folds one language's native test leg: its verdict, its coverage
 // figures, its test counts and the diagnostic payload it kept.
 func (f *checkFold) addTest(lang string, env *envelope, ran bool, err error) {
+	if err == nil && ran && env != nil && env.Outcome == OutcomeClean && (env.Tests == nil || env.Tests.Passed+env.Tests.Failed == 0) {
+		// A successful process can mean zero tests, only skips or unreadable
+		// accounting. Preserve the original counts for diagnosis.
+		env.Passed, env.Outcome, ran = false, OutcomeError, false
+		env.Errors = append(env.Errors, "no executed tests confirmed by the native runner; check test discovery or use a witnessed test command")
+	}
 	if !f.foldLeg("test", lang, ConcernTests, env, ran, err) {
 		if err != nil {
 			f.TestPassed = false
@@ -230,12 +228,6 @@ func buildCheckEnvelope(f *checkFold, langs []string, repo repoContext, threshol
 	// derived from passed — under `fail-on: NONE` passed carries no information
 	// about what was found, which is the whole reason this exists.
 	//
-	// A run with no legs folds to unset, and that is the point. newCheckFold
-	// documents the case: a language set that resolves to zero entries produces
-	// passed=true over a repository where nothing was linted and no test ran,
-	// "an envelope indistinguishable from one where every leg ran and found
-	// nothing". They are distinguishable here — outcome is absent, not CLEAN.
-	//
 	// LegOutcomes and Sources are appended to in lockstep — every row's outcome
 	// goes into both, and a leg that produces no row produces no outcome — so
 	// this equals sourcesOutcome(Sources) by construction. That matters because
@@ -243,6 +235,12 @@ func buildCheckEnvelope(f *checkFold, langs []string, repo repoContext, threshol
 	// and folds its combined outcome from them: if the two could disagree, the
 	// combined verdict would improve the moment quality started declaring rows.
 	outcome := worstOutcome(f.LegOutcomes)
+	if len(f.Sources) == 0 {
+		outcome, passed = OutcomeError, false
+		if len(f.Errs) == 0 {
+			f.Errs = append(f.Errs, "quality: no checks ran")
+		}
+	}
 
 	var covByLang map[string]float64
 	if len(f.CoverageByLang) > 0 {
@@ -295,5 +293,25 @@ func buildCheckEnvelope(f *checkFold, langs []string, repo repoContext, threshol
 		TestsByLanguage:         testCountsByLang,
 		GenericReport:           diagReport,
 		GenericFormat:           diagFormat,
+	}
+}
+
+// Record the trend separately from each language's absolute threshold.
+func applyNativeBaseline(env *envelope, doc baselineDoc, tolerance float64, warn bool) {
+	result, base := compareCoverage(env.CoverageByLanguage, doc, "native test output", tolerance, warn)
+	env.CoverageBaselineByLanguage, env.CoverageRatchet = base, result.Verdict
+	env.Warnings = append(env.Warnings, result.Warnings...)
+	if !doc.Present {
+		return
+	}
+	row := byoCoverageSource(result, nil)
+	row.Scope = "native-ratchet"
+	env.Sources = append(env.Sources, row)
+	if env.Outcome != OutcomeError {
+		env.Outcome = sourcesOutcome(env.Sources)
+	}
+	if len(result.Errors) > 0 {
+		env.Passed = false
+		env.Errors = append(env.Errors, result.Errors...)
 	}
 }

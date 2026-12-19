@@ -18,7 +18,7 @@ Code Scanning is available before they upload `findings.sarif`:
 | GitHub answers | The workflow |
 |---|---|
 | 200 or 404 (the API exists) | uploads the SARIF; a rejected upload fails the job |
-| 403 (Code Scanning not enabled) | skips the upload with a `::notice::`; findings stay in the PR comment, the job summary and the evidence artifact |
+| 403 (request forbidden) | skips the upload with a `::notice::`; findings stay in the PR comment, the job summary and the evidence artifact |
 | anything else | fails the job: a third answer is not a pass |
 
 The gate itself does not change. `.passed` in `combined-evidence.json` comes
@@ -31,10 +31,10 @@ with it. `commit-monorepo` never uploads SARIF.
 | GitHub feature | cicd | Equivalent? |
 |---|---|---|
 | CodeQL code scanning | `security.scan-source`: Opengrep over pinned rules (taint inside one function), the .NET SDK's Roslyn security analyzers on a C# or VB tree, zizmor on GitHub Actions workflows | **No.** Overlapping rules, a different engine. CodeQL follows data across the whole program in every language it supports |
-| CodeQL's cross-function dataflow | [`security.scan-taint`](../../src/security/README.md#scan-taint): Opengrep's interfile analysis for Go, Java and JavaScript/TypeScript, advisory by default and wired into no composite | **Partly**, for those languages, to a stated call depth; not for C# |
+| CodeQL's cross-function dataflow | [`security.scan-taint`](../../src/security/README.md#scan-taint): Opengrep's interfile analysis for Go, Java and JavaScript/TypeScript, advisory by default and wired into no composite | **Partly**. Coverage is depth-limited. C# support covers [two logging rules](../../src/security/README.md#c-log-injection-and-secrets-in-logs). |
 | Secret scanning | Gitleaks on the working tree, and on history when the checkout carries `.git` | **Partly.** It gates the pipeline run; it does not block a push or watch every branch |
 | Push protection | none | **No.** A secret cicd finds has already been pushed |
-| Dependency review on a PR | `scan-source`'s Trivy dependency scan, a merge gate | **Yes**, as a gate; Dependabot alerts and security updates are not part of Advanced Security and stay on |
+| Dependency review on a PR | `scan-source`'s Trivy dependency scan, a merge gate | **Partly**. The source gate assesses resolved dependencies. Verify scope and policy separately before replacing a dependency-diff check. |
 | The Security tab: alert history, dismissals, per-branch state | the evidence artifact (90-day retention), the PR comment, the job summary | **No.** Each run stands alone. A dismissal is an in-repo decision instead: `nosemgrep`, `--vuln-accept`, `.gitleaksignore`, each disclosed in the evidence |
 | Inline annotations on the PR diff | the PR comment's findings table | **No** |
 | Copilot Autofix | none | **No** |
@@ -54,9 +54,9 @@ rows from the other direction.
    off.
 3. **Decide Secret Protection apart from Code Security.** Push protection has
    no cicd equivalent at all, so its trade-off is not the same one.
-4. **After the switch, read the notice.** The first run without Code Scanning
-   logs the 403 notice above. A run that fails at the probe is a token or API
-   problem, not a repository without Code Scanning.
+4. **After the switch, read the notice.** On a 403 the workflow skips SARIF upload.
+   Check the job permissions and repository settings before concluding why
+   GitHub refused access.
 
 Azure DevOps has no equivalent probe: the templates publish `findings.sarif`
 as a pipeline artifact, and the optional SARIF Scans Tab extension renders it.

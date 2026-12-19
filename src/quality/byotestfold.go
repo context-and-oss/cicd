@@ -127,11 +127,24 @@ func (f *byoTestFold) setDotnetScope(d *dotnetDiscovery, err error) {
 func (f *byoTestFold) addLeg(i int, out legOutcome) {
 	leg := f.legs[i]
 	legCount := len(f.legs)
+	if out.Ran && out.Passed && out.Counts != nil && out.Counts.Passed+out.Counts.Failed == 0 {
+		out.Passed, out.Ran = false, false
+		out.Errors = append(out.Errors, "test runner reported no executed tests")
+	}
 
+	var elapsed *int64
+	if out.Duration > 0 {
+		ms := out.Duration.Milliseconds()
+		elapsed = &ms
+	}
 	if f.appMode {
-		f.AppRows = append(f.AppRows, appTestStatuses(leg.Label, out.Ran, out.Passed, leg.CoveragePath != "", out.Coverage != nil)...)
+		rows := appTestStatuses(leg.Label, out.Ran, out.Passed, leg.CoveragePath != "", out.Coverage != nil)
+		rows[0].DurationMS = elapsed
+		f.AppRows = append(f.AppRows, rows...)
 	} else {
-		f.RepoRows = append(f.RepoRows, byoTestSource(leg.Label, out.Ran, out.Passed, out.Counts, out.Errors, out.Warnings))
+		row := byoTestSource(leg.Label, out.Ran, out.Passed, out.Counts, out.Errors, out.Warnings)
+		row.DurationMS = elapsed
+		f.RepoRows = append(f.RepoRows, row)
 	}
 	if f.appMode && leg.CoveragePath != "" && out.Coverage == nil {
 		out.Errors = append(out.Errors, "declared application coverage output was missing or unusable")
@@ -253,7 +266,7 @@ func (f *byoTestFold) addLeg(i int, out legOutcome) {
 
 // baselineDoc is the ratchet baseline as the entry function read it: whether
 // one was supplied, its contents, or why it could not be read. The parse
-// happens in buildTestEnvelope, so the fail-open rule it implements is under
+// happens in buildTestEnvelope, so the bootstrap rule is under
 // test.
 type baselineDoc struct {
 	Present bool
@@ -304,37 +317,14 @@ func buildTestEnvelope(
 
 	measured, measuredLines := mergeLegCoverage(f.ReadingsByLang)
 	measuredTests := mergeLegTestCounts(f.TestCountsByLang)
-	haveCoverage := len(measured) > 0
 	covPct, covLines := foldCoverage(f.AllReadings)
 
-	// Baseline parse — fail-open: a missing/unreadable/unusable baseline is a
-	// warning and a skipped ratchet, never an error (ADR-003).
-	haveBaseline := false
-	var baselineMap map[string]float64
-	if baseline.Present {
-		if baseline.ReadErr != nil {
-			allWarnings = append(allWarnings, fmt.Sprintf("baseline file unreadable: %v", baseline.ReadErr))
-		} else if parsed, parseErr := parseBaselineCoverage(baseline.Raw); parseErr != nil {
-			allWarnings = append(allWarnings, fmt.Sprintf("baseline unusable: %v", parseErr))
-		} else {
-			baselineMap = parsed
-			haveBaseline = true
-		}
-	}
-
-	outcome := applyRatchet(ratchetInput{
-		Measured:     measured,
-		Baseline:     baselineMap,
-		HaveCoverage: haveCoverage,
-		HaveBaseline: haveBaseline,
-		CoveragePath: declaredCoveragePaths(f.legs),
-		Tolerance:    tolerance,
-		WarnMode:     warnMode,
-	})
+	outcome, baselineByLang := compareCoverage(measured, baseline, declaredCoveragePaths(f.legs), tolerance, warnMode)
 	allErrs = append(allErrs, outcome.Errors...)
 	allWarnings = append(allWarnings, outcome.Warnings...)
 
-	passed := gatedPassed(allRan && !anyLegErrored(legOutcomes), len(allErrs) == 0 && f.AllPassed, threshold)
+	// The explicit coverage gate is independent of the findings threshold.
+	passed := len(outcome.Errors) == 0 && gatedPassed(allRan && !anyLegErrored(legOutcomes), len(allErrs) == 0 && f.AllPassed, threshold)
 	// envOutcome, not outcome: the ratchet verdict above already owns that name
 	// in this scope, and the two are different things — one is the coverage
 	// trend, this is what the legs did.
@@ -350,10 +340,6 @@ func buildTestEnvelope(
 	var covLinesByLang map[string]int
 	if len(measuredLines) > 0 {
 		covLinesByLang = measuredLines
-	}
-	var baselineByLang map[string]float64
-	if haveBaseline {
-		baselineByLang = baselineMap
 	}
 	var testsByLang map[string]TestCounts
 	if len(measuredTests) > 0 {
@@ -392,6 +378,11 @@ func buildTestEnvelope(
 	}
 	if f.appMode {
 		env.Sources = appRows
+		if baseline.Present {
+			row := byoCoverageSource(outcome, covLines)
+			row.Scope = "application-ratchet"
+			env.Sources = append(env.Sources, row)
+		}
 	} else {
 		env.Sources = append(f.RepoRows, byoCoverageSource(outcome, covLines))
 	}

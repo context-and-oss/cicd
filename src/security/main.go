@@ -111,25 +111,38 @@ func (m *Security) ScanSource(
 		return nil, err
 	}
 
+	toolStart := time.Now()
 	sast, err1 := runSemgrep(ctx, filtered, sastRulesets)
+	sastTime := elapsedMillis(toolStart)
 	// The second SAST engine, for C# and Visual Basic: the SDK's security
 	// analyzers, run inside a build. Present only when the tree has a .NET
 	// project. Runs on a code-only scan too — it is SAST, not dependency
 	// assessment. See roslyn.go.
+	toolStart = time.Now()
 	roslyn := runRoslyn(ctx, filtered, nugetFeedUrl, nugetToken)
+	roslynTime := elapsedMillis(toolStart)
 	// The third, for GitHub Actions: zizmor over every workflow, composite
 	// action and Dependabot file. Present only when the tree has one. See
 	// zizmor.go.
+	toolStart = time.Now()
 	zizmor := runZizmor(ctx, filtered)
+	zizmorTime := elapsedMillis(toolStart)
+	toolStart = time.Now()
 	sarifSecrets, findingsSecrets, secretsScan, err2 := runGitleaks(ctx, filtered)
+	secretsTime := elapsedMillis(toolStart)
 	var vuln trivyResult
 	var err3, err4 error
 	var inventory toolResult
+	var dependencyTime *int64
 	if !codeOnly {
+		toolStart = time.Now()
 		vuln, err3 = runTrivyFS(ctx, filtered, nugetFeedUrl, nugetToken, accepted)
+		dependencyTime = elapsedMillis(toolStart)
 		// The same scan's second answer: the inventory it resolved, which the
 		// bundle publishes as sbom.cdx.json. See inventory.go.
+		toolStart = time.Now()
 		inventory, err4 = inventoryResult(err3, vuln)
+		inventory.DurationMS = elapsedMillis(toolStart)
 	}
 
 	// Semgrep names the files its parser rejected and the rules that timed out
@@ -181,6 +194,7 @@ func (m *Security) ScanSource(
 		// Rules which rules it was measured with.
 		{
 			Name:       "opengrep",
+			DurationMS: sastTime,
 			BySeverity: sast.BySeverity,
 			Examined:   sast.Examined,
 			Rules:      sast.Rules,
@@ -196,6 +210,7 @@ func (m *Security) ScanSource(
 		// switched off. Examined counts C#/VB projects, buildable or not.
 		tools = append(tools, toolResult{
 			Name:       roslynToolName,
+			DurationMS: roslynTime,
 			BySeverity: roslyn.BySeverity,
 			Examined:   roslyn.Examined,
 			Rules:      roslyn.Rules,
@@ -212,6 +227,7 @@ func (m *Security) ScanSource(
 		// or the repository's configuration removed.
 		tools = append(tools, toolResult{
 			Name:       zizmorToolName,
+			DurationMS: zizmorTime,
 			BySeverity: zizmor.BySeverity,
 			Examined:   zizmor.Examined,
 			Rules:      zizmor.Rules,
@@ -226,6 +242,7 @@ func (m *Security) ScanSource(
 		// the bytes its tree leg read. See gitleaksarchives.go.
 		toolResult{
 			Name:       "gitleaks",
+			DurationMS: secretsTime,
 			BySeverity: bySeverityFromFindings(findingsSecrets),
 			Examined:   secretsScan.Examined,
 			Err:        err2,
@@ -240,6 +257,7 @@ func (m *Security) ScanSource(
 			// concatenated below, in row order.
 			toolResult{
 				Name:       "trivy",
+				DurationMS: dependencyTime,
 				BySeverity: vuln.BySeverity,
 				Examined:   vuln.Examined,
 				Err:        err3,
@@ -669,9 +687,13 @@ func (m *Security) ScanLicenses(
 		Warnings:      warnings,
 		Errors:        errs,
 	}
-	// The envelope reports what its tools found, folded from the rows above.
-	// Derived from the rows that actually ship rather than recomputed from the
-	// same inputs, so the two cannot disagree.
+	// Distinguish inventory declarations from the source-file policy in
+	// application reports.
+	if sbom != nil {
+		for i := range env.Sources {
+			env.Sources[i].Scope = "application-dependencies"
+		}
+	}
 	env.Outcome = sourcesOutcome(env.Sources)
 
 	data, err := json.Marshal(env)

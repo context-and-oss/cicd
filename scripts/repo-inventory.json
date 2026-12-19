@@ -161,6 +161,20 @@
       ]
     },
     {
+      "reason": "Commit and precommit select a prepared test leg by the same label, language and toolchain.",
+      "paths": [
+        "src/composites/commit/preparation.go",
+        "src/composites/precommit/preparation.go"
+      ]
+    },
+    {
+      "reason": "Both composites must exercise the same preparation selection cases.",
+      "paths": [
+        "src/composites/commit/preparation_test.go",
+        "src/composites/precommit/preparation_test.go"
+      ]
+    },
+    {
       "reason": "The audit tail every composite ends in: Wrap, the Teams delivery as evidence, Wrap again (which is what performs the lazy notification), then the PR comment. commit, precommit and dast each carried a hand-kept copy, and a copy that drops the second Wrap stops sending cards while every run still reports success. The copies import their own module's SDK, so that one line is the declared difference.",
       "may_differ_by": "module-sdk-import",
       "paths": [
@@ -499,69 +513,16 @@
       {
         "param": "test-cmd",
         "sites": [
-          "templates/azure-devops/precommit.yml",
-          "templates/azure-devops/shared/precommit.yml",
           ".github/workflows/commit-monorepo.yml"
         ],
-        "reason": "The witnessed BYO test command. The ADO starters run cicd's own per-language test legs; a team on ADO that owns test execution calls the module directly, where the command, its coverage report path and its toolchain can be set together. The monorepo fan-out takes the per-app --test-legs form instead, because one command cannot describe several applications."
-      },
-      {
-        "param": "test-legs",
-        "sites": [
-          "templates/azure-devops/precommit.yml",
-          "templates/azure-devops/shared/precommit.yml"
-        ],
-        "reason": "The polyglot form of --test-cmd, a JSON array of per-language legs. Same reason as --test-cmd on these surfaces, and an ADO pipeline variable is a poor home for a JSON document that must survive macro expansion before bash sees it."
+        "reason": "Application mode declares each test command in test-legs."
       },
       {
         "param": "coverage-path",
         "sites": [
-          "templates/azure-devops/precommit.yml",
-          "templates/azure-devops/shared/precommit.yml",
           ".github/workflows/commit-monorepo.yml"
         ],
-        "reason": "Names the report the BYO test command writes. The ADO precommit starters use native runners rather than test-cmd. The monorepo workflow uses per-app test-legs with per-leg coveragePath instead of a run-wide path."
-      },
-      {
-        "param": "baseline",
-        "sites": [
-          "templates/azure-devops/commit.yml",
-          "templates/azure-devops/precommit.yml",
-          "templates/azure-devops/shared/commit.yml",
-          "templates/azure-devops/shared/precommit.yml",
-          ".github/workflows/commit-monorepo.yml"
-        ],
-        "reason": "The coverage ratchet's prior evidence document. cicd stores no baseline, so the caller has to fetch one and stage it in the workspace before the composite runs; no starter surface does that today, and a ratchet with no baseline fails open. Exposing the file path before there is a way to produce the file would hand a consumer a gate that silently never runs."
-      },
-      {
-        "param": "tolerance",
-        "sites": [
-          "templates/azure-devops/commit.yml",
-          "templates/azure-devops/precommit.yml",
-          "templates/azure-devops/shared/commit.yml",
-          "templates/azure-devops/shared/precommit.yml",
-          ".github/workflows/commit-monorepo.yml"
-        ],
-        "reason": "The allowed coverage drop before the ratchet trips. It qualifies a ratchet that cannot run from these surfaces because --baseline is unreachable."
-      },
-      {
-        "param": "coverage-gate",
-        "sites": [
-          "templates/azure-devops/commit.yml",
-          "templates/azure-devops/precommit.yml",
-          "templates/azure-devops/shared/commit.yml",
-          "templates/azure-devops/shared/precommit.yml",
-          ".github/workflows/commit-monorepo.yml"
-        ],
-        "reason": "Chooses whether a tripped ratchet fails or warns. Same reason as --tolerance: there is no reachable ratchet for it to govern."
-      },
-      {
-        "param": "toolchain-image",
-        "sites": [
-          "templates/azure-devops/precommit.yml",
-          "templates/azure-devops/shared/precommit.yml"
-        ],
-        "reason": "ADR-004 level 1, the explicit toolchain override, applies to the witnessed BYO test command, which neither template exposes. An image with no consumer command to run in it changes nothing."
+        "reason": "Application test legs name their own coveragePath."
       },
       {
         "param": "license-full",
@@ -673,13 +634,22 @@
         "reason": "Application mode declares lint/test legs explicitly and does not discover Node projects. The repository discovery budget is rejected in app mode."
       },
       {
+        "param": "no-coverage-drop",
+        "sites": [
+          ".github/workflows/precommit.yml",
+          "templates/azure-devops/precommit.yml",
+          "templates/azure-devops/shared/precommit.yml"
+        ],
+        "reason": "Generated Dagger clients omit optional numeric zeros. Workflow callers already request a strict comparison using coverage-tolerance 0, which the CLI passes explicitly and precommit translates to the same stage option."
+      },
+      {
         "param": "prepared",
         "sites": [
           ".github/workflows/precommit.yml",
           "templates/azure-devops/precommit.yml",
           "templates/azure-devops/shared/precommit.yml"
         ],
-        "reason": "Low-level Dagger container handoff for consumer-owned orchestration. Workflow starters do not receive a prepared Container from another module call; commit workflows construct it from prepare-cmd instead. Precommit forwards stage-2 context options for Dagger callers."
+        "reason": "Low-level Dagger container handoff for consumer-owned orchestration. Commit and precommit workflows construct state from prepare-cmd. Only Dagger callers can pass an existing container."
       },
       {
         "param": "prepared-language",
@@ -688,7 +658,7 @@
           "templates/azure-devops/precommit.yml",
           "templates/azure-devops/shared/precommit.yml"
         ],
-        "reason": "Low-level Dagger container handoff for consumer-owned orchestration. Workflow starters do not receive a prepared Container from another module call; commit workflows construct it from prepare-cmd instead. Precommit forwards stage-2 context options for Dagger callers."
+        "reason": "Low-level Dagger container handoff for consumer-owned orchestration. Commit and precommit workflows construct state from prepare-cmd. Only Dagger callers can pass an existing container."
       },
       {
         "param": "prepared-test-label",
@@ -697,7 +667,7 @@
           "templates/azure-devops/precommit.yml",
           "templates/azure-devops/shared/precommit.yml"
         ],
-        "reason": "Low-level Dagger container handoff for consumer-owned orchestration. Workflow starters do not receive a prepared Container from another module call; commit workflows construct it from prepare-cmd instead. Precommit forwards stage-2 context options for Dagger callers."
+        "reason": "Low-level Dagger container handoff for consumer-owned orchestration. Commit and precommit workflows construct state from prepare-cmd. Only Dagger callers can pass an existing container."
       },
       {
         "param": "prepared-image",
@@ -706,7 +676,7 @@
           "templates/azure-devops/precommit.yml",
           "templates/azure-devops/shared/precommit.yml"
         ],
-        "reason": "Low-level Dagger container handoff for consumer-owned orchestration. Workflow starters do not receive a prepared Container from another module call; commit workflows construct it from prepare-cmd instead. Precommit forwards stage-2 context options for Dagger callers."
+        "reason": "Low-level Dagger container handoff for consumer-owned orchestration. Commit and precommit workflows construct state from prepare-cmd. Only Dagger callers can pass an existing container."
       }
     ],
     "unreadable_sites": [

@@ -8,11 +8,11 @@ Understanding these components and their relationships is essential for implemen
 
 The following diagram introduces the Unit of Flow concept, showing the four components and how changes flow from trunk through the pipeline to live systems.
 
-![Unit of Flow Concept](../../../assets/assisted/02-unit-of-flow.drawio.png){width=900}
+![Unit of Flow Concept](../../../assets/assisted/02-unit-of-flow.drawio.png)
 
 For a more detailed technical view of the component relationships:
 
-![Unit of Flow Overview](../../../assets/branching/overview-small.drawio.png){width=800}
+![Unit of Flow Overview](../../../assets/branching/overview-small.drawio.png)
 
 ---
 
@@ -20,7 +20,7 @@ For a more detailed technical view of the component relationships:
 
 ### Trunk
 
-![Trunk Legend](../../../assets/branching/legend-trunk.drawio.png){width=150}
+![Trunk Legend](../../../assets/branching/legend-trunk.drawio.png)
 
 The version-controlled repository where code lives.
 
@@ -32,7 +32,7 @@ See [Trunk](trunk.md) for monorepo vs polyrepo patterns.
 
 ### Deployable Module
 
-![Deployable Module Legend](../../../assets/branching/legend-deployable-module.drawio.png){width=150}
+![Deployable Module Legend](../../../assets/branching/legend-deployable-module.drawio.png)
 
 The discrete body of work that is built, tested, and delivered as a single unit.
 
@@ -44,7 +44,7 @@ See [Deployable Modules](deployable-modules.md) for types, versioning, and artif
 
 ### Deployment Pipeline
 
-![Deployment Pipeline Legend](../../../assets/branching/legend-deployment-pipeline.drawio.png){width=250}
+![Deployment Pipeline Legend](../../../assets/branching/legend-deployment-pipeline.drawio.png)
 
 The automated process that validates and delivers changes through the CD Model's 12 stages.
 
@@ -56,7 +56,7 @@ See [Pipeline](pipeline.md) for triggers, stages, and evidence collection.
 
 ### Live
 
-![Live Legend](../../../assets/branching/legend-live.drawio.png){width=150}
+![Live Legend](../../../assets/branching/legend-live.drawio.png)
 
 The destination where released software serves consumers.
 
@@ -71,7 +71,7 @@ See [Live](live.md) for destinations by module type and rollback strategies.
 
 ## Relationships
 
-![Unit of Flow Relationships](../../../assets/branching/overview.drawio.png){width=800}
+![Unit of Flow Relationships](../../../assets/branching/overview.drawio.png)
 
 The four components connect in a continuous flow:
 

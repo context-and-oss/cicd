@@ -1,13 +1,15 @@
 # Build once, assess it, deploy the retained output
 
-The commit composite can share one prepared Node or .NET execution context and
-return the deployable alongside its audit evidence. The consumer owns commands,
+Precommit and commit can each prepare a Node or .NET workspace once for
+lint and a selected test. Commit can also use it to build the deployable
+and return that output alongside its audit evidence. The consumer owns commands,
 build properties and deployment. Source checks still see the original checkout;
 artifact checks see the output being retained.
 
-This guide describes the implemented inputs at the managed release pins shown
-in the starters. Use the same verified revision for the workflow, modules and
-artifact verifier; an older pin does not gain new inputs without an upgrade.
+**Precommit preparation requires the unreleased source.** The current release
+supports these command inputs on commit only. Before enabling them on
+precommit, verify that both the workflow and its underlying module support
+them. Keep the workflow, modules and artifact verifier on the same release.
 Public modules support anonymous fetching; private copies require read-only access.
 Verify source/workflow access separately from feed credentials, as described under
 [availability and source access](../../README.md#availability-and-source-access).
@@ -27,7 +29,23 @@ Use witnessed `test-cmd`, or select exactly one labelled `test-legs` entry with
 The command runs once; lint, selected tests and packaging branch from its state.
 Their filesystem mutations do not flow into one another.
 
-For a .NET archive, the relevant reusable-workflow inputs look like:
+For a .NET precommit job, supply these reusable workflow inputs. Match
+the solution and build configuration in both commands.
+
+```yaml
+toolchain-image: mcr.microsoft.com/dotnet/sdk:10.0
+prepare-language: dotnet
+prepare-cmd: dotnet restore App.slnx && dotnet build App.slnx -c Release --no-restore
+test-cmd: dotnet test App.slnx -c Release --no-build --no-restore
+```
+
+In Azure, use `TOOLCHAIN_IMAGE`, `PREPARE_LANGUAGE`, `PREPARE_CMD` and
+`TEST_CMD`. For multiple legs, replace `TEST_CMD` with `TEST_LEGS` and
+set `PREPARE_TEST_LABEL` to the matching leg. The other legs start from
+the checkout. Preparation is local to this run. Separate jobs and source
+analysis tools can still compile independently.
+
+For a .NET archive, commit also needs the packaging inputs.
 
 ```yaml
 artifact: archive
@@ -99,8 +117,8 @@ database never share one. The existing eight-test-leg limit is unchanged. Compil
 workflow matrix remain separate consumer controls; matrix fan-out multiplies
 total resource use. Application mode declares its checks and does not accept a
 Node discovery budget. Precommit exposes both controls with the same defaults. Caller-owned Dagger
-pipelines can also pass an existing prepared container through precommit; its
-workflow starters do not construct preparation state.
+pipelines can pass an existing prepared container to precommit. Leave
+the three `prepare-*` inputs empty when supplying that container.
 
 The default stays sequential because large repositories have exhausted hosted
 runner disk. Raise concurrency after measuring CPU, memory, disk and elapsed
@@ -122,8 +140,9 @@ The manifest records source commit, repository, branch, application boundary
 when present, producing run URL, verdict, payload SHA-256 and evidence SHA-256.
 The OCI tar checksum identifies transport bytes, not a registry manifest digest.
 Archive assessment retains the existing scope: output-secret checks plus source
-dependency assessment in repository mode. Application mode still explicitly
-defers SBOM and dependency assessment. Exporting a payload does not broaden the
+dependency assessment in repository mode. The working source provides a separate
+[application inventory](../reference/commit-monorepo.md#dependencies-and-coverage)
+and licence results. Keep the repository dependency vulnerability check. Exporting a payload does not broaden the
 claims in the evidence.
 
 GitHub commit workflows upload the deployable separately only after a passing

@@ -23,7 +23,7 @@ Verdicts:
 | Jest or another custom test runner | `quality.test` / `test-cmd` or `test-legs` — explicitly run your command; it is not auto-selected | Feed in |
 | Your own test command with coverage | `quality.test` / the `test-cmd` + `coverage-path` inputs — runs it witnessed in a toolchain container, harvests coverage, ratchets it (ADR-002/003) | Feed in |
 | Several test commands, one per stack, in a polyglot repo | `quality.test` / the `test-legs` input — one command, container and coverage report per language, and any detected language no leg tests is named in the evidence | Feed in |
-| A hosted absolute coverage threshold | The coverage ratchet detects regressions, not an absolute minimum; missing baseline/coverage skips fail-open | Keep the minimum in your test command unless equivalent enforcement is configured and verified; feed coverage into the ratchet separately |
+| A hosted absolute coverage threshold | The coverage ratchet detects regressions, not an absolute minimum; the first measurement seeds a baseline and later missing measurements fail a gated comparison in the working source | Keep the minimum in your test command unless equivalent enforcement is configured and verified; feed coverage into the ratchet separately |
 | `golangci-lint`, `eslint`, `pylint`, `dotnet format` — **baseline** run | `quality.check` runs its supported language linter; it does not run Ruff | Replace |
 | A **project-specific** ESLint/Sonar ruleset you curate | The Node leg uses your installed ESLint and project config; cicd does not reproduce Sonar's engine, dashboard or project gates | Keep additional controls until equivalent policy and execution are verified |
 
@@ -31,9 +31,9 @@ Verdicts:
 
 | You run today | cicd equivalent | Verdict |
 |---------------|-----------------|---------|
-| Baseline Semgrep SAST | `security.scan-source` (SAST) — pinned defaults, inline JavaScript support and curatable `--sast-rulesets` | Replace |
+| Baseline Semgrep SAST | `security.scan-source` (SAST) — Opengrep with pinned default rules, inline JavaScript support and curatable `--sast-rulesets` | Replace |
 | CodeQL / SonarQube SAST | Overlapping, not equivalent analysis. Establish the required language/rule coverage before removing an existing scanner; cicd does not run these engines | Keep until replacement coverage is established |
-| CodeQL cross-function dataflow | [`security.scan-taint`](../../src/security/README.md#scan-taint) — Opengrep interfile analysis for Go, Java and JavaScript/TypeScript to a stated call depth; advisory by default, no C# rule. Without GitHub Advanced Security: [run without it](../how-to-guides/run-without-github-advanced-security.md) | Keep until replacement coverage is established |
+| CodeQL cross-function dataflow | [`security.scan-taint`](../../src/security/README.md#scan-taint) — Opengrep interfile analysis for Go, Java and JavaScript/TypeScript to a stated call depth, plus [two C# logging rules](../../src/security/README.md#c-log-injection-and-secrets-in-logs). Advisory by default. Without GitHub Advanced Security: [run without it](../how-to-guides/run-without-github-advanced-security.md) | Keep until replacement coverage is established |
 | .NET security analyzers (`CA3001`–`CA3012`, `CA23xx`, `CA53xx`) in a separate build | `security.scan-source` builds a C# or VB tree with the SDK's Roslyn security analyzers and gates on them | Replace |
 | CodeQL for GitHub Actions, zizmor | `security.scan-source` runs zizmor on `.github/workflows`, actions and Dependabot files | Replace |
 | Gitleaks source snapshot scanning | `security.scan-source` runs Gitleaks on the uploaded working tree | Replace only after equivalent rules, scope and suppressions are verified |
@@ -41,7 +41,7 @@ Verdicts:
 | TruffleHog / provider verification / GitHub secret-scanning protections | `scan-image` scans image files with TruffleHog; `--verify-secrets` selects only verified results in the container path. This is not a source/history or platform-protection replacement | Keep provider/platform protections until equivalent behavior is configured and verified |
 | `npm audit`, `dotnet list package --vulnerable`, Snyk, Dependabot-as-gate | `security.scan-source` (dependency-vuln) | Replace |
 | Trivy/Grype **image** scan action | `security.scan-image` — **container shape only** (needs a built image; see the [boundary](#the-image-scan-boundary)) | Replace |
-| FOSSA / Snyk License / `license-checker` / `pip-licenses` as a merge gate | [`security.scan-licenses`](../../src/security/README.md#scan-licenses) — explicit policy and `--license-gate gate` required; default `warn` does not block findings. Application mode defers dependency licences | Keep until equivalent enforcement and assessed dependency scope are configured and verified |
+| FOSSA / Snyk License / `license-checker` / `pip-licenses` as a merge gate | [`security.scan-licenses`](../../src/security/README.md#scan-licenses) — explicit policy and `--license-gate gate` required; default `warn` does not block findings. Application mode checks declarations in its supported inventories in the working source | Keep until equivalent enforcement and assessed dependency scope are configured and verified |
 | OWASP ZAP / DAST against a running app | `security.scan-web` | Replace |
 | SonarQube as your quality *dashboard* / historical trend | — SonarQube stays; cicd is the pass/fail gate, not the trend store | Keep |
 
@@ -71,8 +71,9 @@ Verdicts:
 cicd holds. In the commit pipeline it runs only for the **container** shape
 (you authored a Dockerfile). Repository-mode `archive`/`none` retain source
 checks and a source dependency SBOM, but **no image scan** of an external
-SDK-container/buildpack output. Application mode additionally defers dependency
-assessment and SBOM generation; see its [coverage contract](./commit-monorepo.md).
+SDK-container/buildpack output. [Application mode](./commit-monorepo.md)
+adds scoped package inventories and licence checks in the working source.
+Application dependency vulnerability assessment is skipped.
 Do not remove an existing image scan merely because source evidence passed. See
 [Artifact shapes](../explanation/artifact-shapes.md).
 

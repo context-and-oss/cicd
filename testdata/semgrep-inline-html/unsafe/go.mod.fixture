@@ -1,0 +1,3 @@
+module example.org/staged-assets
+
+go 1.22

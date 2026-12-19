@@ -1,13 +1,7 @@
 # Adopt cicd incrementally
 
-Move an existing pipeline onto cicd **one stage at a time** — not a
-rip-and-replace. cicd coexists with your legacy pipeline during the transition:
-you hand it a single stage (say, the security scan), keep everything else, and
-grow coverage from there.
-
-This guide is written to be **agent-drivable**: a coding agent can read it and
-perform the migration against your actual pipeline file. Each step names the
-file to edit and the exact change to make.
+Run one cicd check alongside its counterpart on the same commits. Compare the
+reports, then make the new check required while you still have a fallback.
 
 > **Concepts first?** The [migration map](../explanation/migrating-to-cicd.md)
 > explains the ownership model and before→after shape. The exhaustive per-step
@@ -41,24 +35,22 @@ Decide before editing anything:
 
 ## Step 1: Pick the first stage to hand over
 
-Best first target is **source security scanning** — highest value, no artifact
-dependency, drop-in. Confirm which of your steps it replaces using the
-[step-mapping reference](../reference/step-mapping.md); typically a Semgrep,
-CodeQL, gitleaks, or `npm audit` step.
+This example uses **source security scanning** because it needs no built
+artifact. Check the [step mapping](../reference/step-mapping.md) for differences
+from your existing tools. On .NET projects, review [what gets built](../../src/security/README.md)
+before running it. For tests or lint see [quality](use-individual-modules.md#quality).
 
 ## Step 2: Add the cicd call alongside your pipeline
 
 Add one job that calls `security.scan-source` — **do not delete anything yet**.
-Running both in parallel proves cicd finds what your existing step finds before
-you cut over.
+Running both gives you evidence to compare before switching.
 
-GitHub Actions — add to `.github/workflows/` (a new file or a new job).
-Install Dagger, then call the module:
+On GitHub Actions, add this job under `jobs:` in your existing workflow.
 
 ```yaml
   cicd-security:
     runs-on: ubuntu-latest
-    permissions: { contents: read, security-events: write }
+    permissions: { contents: read }
     steps:
       - uses: actions/checkout@v4
       - name: Install Dagger
@@ -75,13 +67,19 @@ Install Dagger, then call the module:
             --branch "$GITHUB_REF_NAME" \
             --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             export --path ./evidence-security.json
+      - name: Save shadow evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cicd-security-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ./evidence-security.json
+          if-no-files-found: error
 ```
 
-Azure DevOps — add a step to your `azure-pipelines.yml`:
+In Azure DevOps, set `DAGGER_VERSION` to `0.20.8`, include the
+[installer step](../../templates/azure-devops/commit.yml), then add these steps
+under `steps:` in your pipeline.
 
 ```yaml
-  # Install Dagger first: copy the "Install Dagger CLI" step from
-  # templates/azure-devops/commit.yml (checksum-verified, no sudo).
   - bash: |
       set -euo pipefail
       rm -f ./evidence-security.json
@@ -92,10 +90,12 @@ Azure DevOps — add a step to your `azure-pipelines.yml`:
         --repo-url "$(Build.Repository.Uri)" \
         export --path ./evidence-security.json
     displayName: cicd security scan (shadow)
+  - publish: ./evidence-security.json
+    artifact: cicd-security-$(Build.BuildId)-$(System.JobAttempt)
 ```
 
-Open `evidence-security.json` — pass/fail, findings by severity, embedded
-SARIF. Compare against your existing step's output.
+Download the `cicd-security-…` artifact from the run. Open `evidence-security.json`
+and compare the findings, policy thresholds and examined scope on the same revision.
 
 The shadow job deliberately does not grade the verdict: a successful export
 can contain `passed: false`. Execution/export failures can still fail the job.
@@ -103,22 +103,29 @@ Read `errors[]`, `warnings[]` and per-source scope, examined and rule metadata
 alongside `passed`; a passing threshold is not full coverage. `NONE` suppresses
 findings, not scanner non-runs.
 
-## Step 3: Cut over — delete the replaced step
+## Step 3: Verify enforcement before switching
 
 Remove a legacy step only after its equivalent scope, policy and enforcement
 are configured **and verified**. A source snapshot does not replace a history
 secrets scan or live credential verification; a coverage ratchet does not replace
 a minimum; licence warn mode does not replace a blocking policy. Preserve those
-protections until parity is demonstrated. For the verified replacement:
+protections until parity is demonstrated. After the upload, add this last step in the same job.
 
-> In `<your pipeline file>`, delete the `<Semgrep/CodeQL/gitleaks/npm-audit>`
-> step, keep the `cicd-security` job from Step 2, and add a step after the
-> scan that fails the job on the verdict:
-> `jq -e '.passed == true' ./evidence-security.json > /dev/null`.
+```yaml
+# GitHub Actions
+- name: Enforce the verdict
+  run: jq -e -s 'length == 1 and .[0].passed == true' ./evidence-security.json >/dev/null
+```
 
-Without that last step cicd reports a failure and blocks nothing.
+```yaml
+# Azure DevOps
+- bash: jq -e -s 'length == 1 and .[0].passed == true' ./evidence-security.json >/dev/null
+  displayName: Enforce the verdict
+```
 
-Now cicd owns source security; the rest of your pipeline is untouched.
+Verify a known failing case and a passing control. Confirm the failure blocks
+merge and the report survives. Once the new check is required, retire only
+the equivalent legacy step. Keep the old job definition available for rollback.
 
 ## Step 4: Verify and widen
 
