@@ -1,4 +1,5 @@
 """Positive scanner controls remain data until the smoke stages real inputs."""
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -31,6 +32,18 @@ class InlineFixtureTests(unittest.TestCase):
                              'unsafe/ignored/excluded.html', 'safe/page.html']:
                 self.assertTrue((target / relative).is_file(), relative)
             self.assertFalse(list(target.rglob('*.fixture')))
+
+            # The public composites also run native quality checks. A successful
+            # process with zero tests would still leave the smoke in error.
+            project = target / 'unsafe'
+            self.assertTrue((project / 'go.mod').is_file(), 'missing Go discovery marker')
+            tests = subprocess.run(
+                ['go', 'test', '-count=1', '-v', './...'], cwd=project,
+                env=dict(os.environ, GOWORK='off', GOPROXY='off'),
+                capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(tests.returncode, 0, tests.stdout + tests.stderr)
+            self.assertIn('--- PASS: TestStagedAssets', tests.stdout)
 
 
 if __name__ == '__main__':
