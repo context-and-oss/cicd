@@ -29,9 +29,39 @@ every file; the analyzers need a build and see across calls.
   no row otherwise. Its SARIF run is merged into the envelope's report under
   its own driver name and `automationDetails.id`, so the evidence bundle's
   Code Scanning upload treats it as its own category.
-- **It builds the code.** Each buildable project gets one `dotnet build` in the
-  pinned SDK band the tree asks for (`dotnetResolveBand`, the restore's
-  resolver), with `AnalysisModeSecurity=All` and the analyzers forced on.
+- **Build the projects together first.** A generated MSBuild traversal
+  project (`roslynTraversal`) lives outside the source tree. Its `Restore`
+  and `Build` targets pass the project paths to MSBuild in parallel.
+  One `dotnet build -m` lets MSBuild share work across references in a
+  monorepo. The SDK band still comes from `dotnetResolveBand` and the same
+  build arguments apply to every project.
+- **Preserve each project's compiler inputs.** We avoid a solution mapping
+  because it makes `Configuration` and `Platform` global. A successful
+  Debug build can silently omit a file included only by a project's default
+  Release configuration. The traversal supplies neither property, so each
+  project can choose its own defaults. Absolute paths distinguish projects
+  with the same filename. Paths that could be interpreted as MSBuild item
+  expressions, lists or wildcards go to the direct build loop.
+- **Retry only the projects that need it.** `roslynFallback` selects projects
+  with failed builds, missing analysis (`roslynAnalysedProjects`) or paths
+  omitted from the traversal. A restore failure can prevent the whole batch
+  from compiling. If the combined container cannot be read, every project
+  gets a direct build. The run names the fallback and the projects involved.
+- **Keep each attempt separate.** A retry starts from the original source
+  because previous build outputs can make a compile look up to date. For
+  each retried project, `roslynAfterRetry` replaces all earlier logs and
+  failures with the direct attempt's results across all target frameworks.
+  Missing logs stay missing. A project that succeeded in the first attempt
+  keeps its own result even if the retry builds it again as a reference.
+- **Per-project build failure from markers, not exit status.** One call has
+  one exit status. The injected targets file writes a `.started` marker before
+  `BeforeBuild`, the first target `Build` depends on (a hook on `Build` itself
+  runs only after the compile succeeded: MSBuild runs `DependsOnTargets`
+  before `BeforeTargets`, measured), and a `.built` marker after `Build`.
+  MSBuild runs an `AfterTargets` target only when the target it follows
+  succeeded, so a start without a finish is a failed build
+  (`roslynMarkerFailures`). Never parsed from console lines. The combined and
+  the per-project builds carry the same `roslynBuildArgs`.
   A cicd-owned targets file, injected through
   `CustomAfterMicrosoftCommonTargets`, points `ErrorLog` at a per-compile SARIF
   file and writes a sidecar naming the project, so a log is attributed to the
@@ -134,6 +164,16 @@ over every project with 94 security rules enabled.
   builds every testdata .NET project; measured, all eight build and read clean.
 - **Committed `obj/` can skip the compile.** An up-to-date check that skips
   `CoreCompile` writes no log, and the project reads as not analysed.
+- **A broken run is slower than before.** When the combined build analyses
+  nothing (a failed restore, a dead container), the per-project builds follow
+  it, so the run costs the failed combined attempt plus the old loop. Disclosed by
+  the fallback warning.
+- **PARTIAL now means "the build itself failed".** The `.built` marker is
+  written when `Build` finishes, before a consumer target that runs after
+  `Build` from `Directory.Build.targets`. Such a target failing no longer marks
+  the project partial, as the per-project exit status did. The compile, and so
+  the analysis, had completed; a later packaging or copy step is not part of
+  what the analyzers saw.
 
 There is no switch to turn the leg off. The case that can stay red is an SDK
 project cicd should build and cannot; the remedy is `exclude` for that
@@ -150,11 +190,23 @@ cicd already uses for the restore. Nothing is downloaded or redistributed.
   boundaries, the projection (security only, deduplicated across compiles,
   suppressions excluded, cicd's level stamped), compile errors as partial, the
   non-run error, unbuilt projects named, nothing to build as skipped,
-  locations kept inside the tree, the targets file well formed, and the build
-  script driven against a stub `dotnet` with a hostile project path.
+  locations kept inside the tree, the targets file well formed (with the build
+  markers), the traversal (C# and VB projects, duplicate filenames, XML
+  quoting, paths routed to direct builds), multi-targeted build failures,
+  retry selection and warnings. Synthetic compiler logs exercise the final
+  report after recovery, repeated failure, a missing log and an independent
+  compiler error. A stub `dotnet` exercises the direct build script.
+- `src/security/roslynbuild_test.go` compares the compiler inputs from two
+  clean builds with a local .NET SDK 8 or later and package sources cleared.
+  Both must include the same configuration-dependent file. This test skips
+  when a suitable SDK is unavailable.
 - `scripts/smoke/roslyn-analyzers.sh`, run by the `module-test` security cell
   and `make smoke`: the real SDK over `testdata/roslyn-sast`, asserting every
-  row, result and warning above and that the default gate fails.
+  row, result and warning above, that the default gate fails, and that the
+  combined build analyses every project that can build — only `broken/`,
+  whose build failed, is rebuilt on its own, never `web/`; then over
+  `testdata/roslyn-sast-fallback`, where a failed restore stops the combined
+  build and the fallback still analyses the project that builds.
 
 ## Residue
 

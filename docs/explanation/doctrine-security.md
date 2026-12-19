@@ -304,7 +304,10 @@ analyzers start, so the build reports success or failure with no analysis
 behind it. The witness is the analyzer log. A project is analysed when one of
 its compile logs ran at least one enabled security rule. A compile that
 reported a compiler error was analysed over an incomplete program and is
-partial. Projects to build with no log from any of them is a non-run.
+partial. Projects to build with no log from any of them is a non-run. The parallel
+build leaves each project's configuration and platform at their own defaults.
+Projects with missing logs or failed builds are retried from the original
+source. Only the retry supplies those projects' final logs and failures.
 
 Three further doors, each closed in `roslyn.go`:
 
