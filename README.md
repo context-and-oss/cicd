@@ -5,66 +5,99 @@
 [![Latest release](https://img.shields.io/github/v/release/context-and-oss/cicd?sort=semver)](https://github.com/context-and-oss/cicd/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Reusable [Dagger](https://dagger.io) pipeline modules for a 12-stage continuous-delivery model.
-Same modules run **locally**, in **GitHub Actions**, and in **Azure DevOps** — every domain module
-returns a JSON **evidence envelope** so pass/fail decisions are auditable wherever they ran.
+**cicd is a set of reusable checks for your code and the builds you ship.**
+Run the same lint, test and security checks on your laptop and in continuous
+integration (CI). [Dagger](https://dagger.io) runs the tools in containers,
+so you can investigate a failed pull request locally without installing
+each tool yourself.
 
-**Implemented:** stages 2 (source gate) and 4 (commit), plus running-app DAST
-on its own cadence. Use the managed release pins below. The other ten stages
-are the model, not the code;
-[ROADMAP.md](ROADMAP.md) says what is planned and [CHANGELOG.md](CHANGELOG.md) says
-exactly what is shipped today, per module.
+Each check saves **evidence** in JSON. If a job fails, you can tell whether
+a test broke, a finding reached your threshold or a tool never ran.
+On merge, cicd can also build and check a container image or directory.
+Your pipeline decides when to approve, publish and deploy that build.
 
-| Stage | Name | In cicd |
-|-------|------|---------|
-| 1 | Authoring | human/process stage |
-| 2 | Pre-commit | **shipped** — `composites/precommit`: lint, unit test, witnessed BYO test, SAST, secrets, dependency vulns, licences, infra policy, change intent |
-| 3 | Pull Request | human/process stage; its automated half is stage 2 running on `pull_request` |
-| 4 | Commit | **shipped** — `composites/commit`: the stage 2 source gate plus an explicit `container`, `archive` or `none` artifact tail (build, SBOM, image or archive scan) |
-| 5 | Acceptance Testing | planned |
-| 6 | Extended Testing | planned; `composites/dast` is the first piece and runs today, outside any merge gate |
-| 7 | Exploration | planned |
-| 8 | Start Release | planned |
-| 9 | Release Approval | planned |
-| 10 | Production Deployment | planned — and never a registry push from cicd ([ADR-001](docs/decisions/ADR-001-artifact-shapes.md)) |
-| 11 | Live | planned |
-| 12 | Release Toggling | planned |
-
-Languages the stage 2 gate auto-detects by marker file, and what runs for each:
-
-| Language | Marker | Lint | Unit tests |
-|----------|--------|------|------------|
-| Go | `go.mod` | golangci-lint | `go test` |
-| Node.js | `package.json` | ESLint | Vitest |
-| Python | `pyproject.toml` / `requirements.txt` | Pylint | pytest |
-| .NET | `*.csproj` / `*.sln` / `*.slnx` | `dotnet format` | `dotnet test` (VSTest or Microsoft.Testing.Platform, read from `global.json`) |
-
-Anything else is a warned pass that says no language was detected, never a silent green.
-
-📖 **The narrative home** for the continuous-delivery model these modules implement is
-[Continuous Delivery](docs/explanation/continuous-delivery/index.md) under `docs/explanation/`.
-The modules are the *implementation*; those pages are the *why*.
-
----
+**New here?** [Try the sample app](docs/tutorials/getting-started.md).
+Run one check, make it fail on purpose, then see what the full pipeline
+catches that the tests missed. You can do all three without editing CI.
 
 ## How do I get started?
 
-You already have a pipeline. cicd doesn't ask you to throw it away — you hand it
-**one stage at a time** and grow coverage from there. Pick the path that fits:
+| What do you need? | Start here |
+|---|---|
+| **One check** in an existing job | Call a single **module**. [Run lint and tests](#run-your-first-check) or [pick another module](docs/how-to-guides/use-individual-modules.md). |
+| **A ready-made pipeline** | A **composite** connects modules and produces one report. Use [`precommit` for pull requests](docs/how-to-guides/use-complete-pipeline.md#run-the-complete-pre-commit-pipeline-locally) and [`commit` on your main branch](#choose-the-commit-pipeline). |
+| **A CI workflow** to run those composites | Copy a starter for [GitHub Actions](docs/how-to-guides/use-complete-pipeline.md#github-actions) or [Azure DevOps](docs/how-to-guides/use-complete-pipeline.md#azure-devops). You can also [check before pushing](docs/how-to-guides/run-pipeline-locally.md). |
+| **Your own sequence** of checks | [Combine selected modules](docs/how-to-guides/mix-and-match-modules.md) or [build a Dagger pipeline](docs/how-to-guides/build-your-own-pipeline.md). |
 
-| Your situation | Path | Start here |
-|----------------|------|------------|
-| I want to try one check right now | **Run a single module** | [Run your first check](#run-your-first-check) below |
-| I have a pipeline and want to migrate it piece by piece | **Incremental adoption** (agent-drivable) | [Adopt cicd incrementally](docs/how-to-guides/adopt-incrementally.md) |
-| I want the whole gate on GitHub Actions / Azure DevOps | **Templates** | [Use the complete pipeline](docs/how-to-guides/use-complete-pipeline.md) |
-| I want the pre-wired precommit/commit pipelines in my own Dagger flow | **Composites** | [Build your own pipeline](docs/how-to-guides/build-your-own-pipeline.md) |
-| I want to run it before I push | **Local pre-push** | [Run the pipeline locally](docs/how-to-guides/run-pipeline-locally.md) |
+Already have CI? [Compare one check](docs/how-to-guides/adopt-incrementally.md)
+on the same commit before replacing a step. [Read the verdict](docs/tutorials/getting-started.md#read-a-verdict)
+to see which checks ran and what they covered.
 
-New to the whole thing? The [Getting started](docs/tutorials/getting-started.md)
-tutorial covers the *why* and walks the first check. Migrating an existing
-pipeline? The [migration map](docs/explanation/migrating-to-cicd.md) explains
-what maps to what, and the [step-mapping reference](docs/reference/step-mapping.md)
-is the exhaustive "I run X today → it's Y in cicd" lookup.
+### Run your first check
+
+Run this from the root of a **trusted Go, Node.js, Python or .NET project**.
+You need Git, Docker running, the [Dagger CLI](https://docs.dagger.io/install)
+(CI uses 0.20.8) and [jq](https://jqlang.org/). Replace the example URL
+with a credential-free URL for your project.
+
+Dagger fetches the `quality` module at the pinned version. `--src .` tells it
+to lint and test the current directory. The report goes into a temporary
+directory so the next run won't scan it.
+
+```bash
+audit=$(mktemp -d) &&
+echo "Evidence directory: $audit" &&
+dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.1 call check \
+  --src . --fail-on HIGH \
+  --commit-sha "$(git rev-parse HEAD)" \
+  --branch "$(git branch --show-current)" \
+  --repo-url https://example.com/your-repo \
+  export --path "$audit/quality.json" &&
+jq '{passed, outcome, testsByLanguage, findingsCount, errors, warnings}' "$audit/quality.json" &&
+jq -e -s 'length == 1 and (.[0] | .passed == true and (.sources | length) > 0)' "$audit/quality.json" >/dev/null
+```
+
+**Look for `passed: true` and test counts for each required language.**
+Dagger can export a report even if tests fail or a tool couldn't run.
+The last line checks the verdict and requires tool results because v6.5.1
+can return a pass on an unrecognized tree. Review warnings and
+[check that tests ran](docs/how-to-guides/use-individual-modules.md#quality).
+
+The module chooses tools by looking for these files in your project.
+
+| Language | Detection marker | Lint | Native test runner |
+|---|---|---|---|
+| Go | `go.mod` | golangci-lint | `go test` |
+| Node.js | `package.json` | ESLint | Project-installed Vitest |
+| Python | `pyproject.toml` or `requirements.txt` | Pylint | pytest |
+| .NET | `*.csproj`, `*.sln` or `*.slnx` | `dotnet format` | `dotnet test` (VSTest or Microsoft.Testing.Platform) |
+
+Detection uses `find -maxdepth 4`. For another runner, such as Jest, supply
+[your own test command](docs/how-to-guides/use-without-dockerfile.md#witnessed-tests-and-coverage-quality-test).
+To add [source security checks](docs/how-to-guides/use-individual-modules.md#source-security),
+review the [default rule terms](THIRD_PARTY_NOTICES.md#default-semgrep-rules--semgrep-rules-license-v10-not-apache-20)
+first. On .NET projects this check can run MSBuild logic. A scan of the
+current source doesn't cover the full Git history. Keep existing controls
+until you've [compared the scope](docs/reference/step-mapping.md).
+
+### Choose the commit pipeline
+
+`precommit` checks the proposed source change. `commit` checks the merged
+source again and uses your `artifact` setting to decide what to build.
+For example, a library can use the same pull request checks as a web service
+and choose `none` on merge. Set this in the [CI starter](docs/how-to-guides/use-complete-pipeline.md)
+or pass `--artifact` to [a local run](docs/how-to-guides/use-complete-pipeline.md#run-the-complete-commit-pipeline-locally).
+
+| What you ship | `artifact` | What to provide |
+|---|---|---|
+| OCI image | `container` (default) | A Dockerfile, optionally a path and platform |
+| Zip or directory | `archive` | [Build command and output directory](docs/how-to-guides/use-without-dockerfile.md#the-commit-stage-run---artifact-archive) |
+| Source only | `none` | No build inputs. The software bill of materials (SBOM) lists source dependencies. |
+
+[Verify the build before deployment](docs/how-to-guides/build-once.md).
+[Application mode for monorepos](docs/reference/commit-monorepo.md) has
+narrower scope. Keep separate dependency checks and inventory generation
+when using that mode.
 
 ### Availability and source access
 
@@ -87,38 +120,6 @@ access to remote reusable workflows or actions; verify platform policy separatel
 > **On Azure DevOps?** Module-source access and PR-comment access are separate:
 > see [Set up Azure DevOps authentication](docs/how-to-guides/set-up-azure-devops-auth.md).
 
-### Run your first check
-
-One command, one envelope — no pipeline changes required. You need the
-[Dagger CLI](https://docs.dagger.io/install), a running Docker daemon, and
-[jq](https://jqlang.org/) for the verdict check:
-
-```bash
-rm -f ./evidence.json &&
-dagger -m github.com/context-and-oss/cicd/src/security@v6.5.1 call scan-source \
-  --src . --fail-on HIGH \
-  --commit-sha "$(git rev-parse HEAD)" \
-  --branch "$(git branch --show-current)" \
-  --repo-url "https://github.com/your-org/your-repo" \
-  export --path ./evidence.json &&
-jq -e '.passed == true' ./evidence.json > /dev/null &&
-echo "security scan passed"
-```
-
-A successful `dagger call` means the scan **ran and wrote its evidence**, not
-that it was clean: a scan that found HIGH findings, or a scanner that could not
-run, still exits 0 and records `"passed": false`. The `jq -e` line is the gate —
-it exits non-zero unless the envelope says `passed`. A scanner that could not
-run fails it at every `--fail-on`, `NONE` included. The `&&` chain (and the
-`rm -f` before it) means a failed export can never fall through to grading an
-old `evidence.json`.
-
-Open `evidence.json` — pass/fail, findings by severity, embedded SARIF, warnings
-and per-source examined/rule metadata. `passed` is a gate decision, not proof of
-complete examination or absence of suppressed findings. Source scanning is not a
-full-history secrets audit or live credential verification; retain existing
-protections until equivalent scope and enforcement are configured and verified.
-
 > **Licence note — default SAST rules.** `scan-source` runs Opengrep (the
 > LGPL-2.1 fork of the Semgrep engine, downloaded at run time and not
 > redistributed) with rules fetched at run time from `semgrep/semgrep-rules`, which are licensed under the
@@ -133,7 +134,7 @@ protections until equivalent scope and enforcement are configured and verified.
 
 ## Documentation
 
-Organized using the [Diataxis](https://diataxis.fr/) framework:
+Browse the [documentation home](docs/index.md) or go directly to a section.
 
 | Section | Purpose | Open when… |
 |---------|---------|------------|
@@ -153,26 +154,50 @@ Highlights worth bookmarking:
 
 ## Module reference
 
-The building blocks. You rarely call these directly once adopted — the
-composites and templates wire them for you — but this is the map of what exists.
+Pick a task below. Follow the module name for examples or copy its address
+after `dagger -m` to [list functions and flags](docs/how-to-guides/use-individual-modules.md#before-you-run-a-module).
 
-| Module | Address | What it does |
-|--------|---------|--------------|
-| `quality` | `github.com/context-and-oss/cicd/src/quality@v6.5.1` | Multi-language lint + unit tests |
-| `security` | `github.com/context-and-oss/cicd/src/security@v6.5.1` | SAST, secrets, vuln scan, image scan, DAST |
-| `risk` | `github.com/context-and-oss/cicd/src/risk@v6.5.1` | AI risk analysis + OPA policy gate |
-| `build` | `github.com/context-and-oss/cicd/src/build@v6.5.1` | OCI image build, SBOM |
-| `notify` | `github.com/context-and-oss/cicd/src/notify@v6.5.1` | Teams / GitHub / Azure DevOps notifications |
-| `stage-2` | `github.com/context-and-oss/cicd/src/stage-2@v6.5.1` | Pre-commit orchestrator — quality + security + risk |
-| `stage-4` | `github.com/context-and-oss/cicd/src/stage-4@v6.5.1` | Commit orchestrator — build + image scan |
-| `composites/precommit` | `github.com/context-and-oss/cicd/src/composites/precommit@v6.5.1` | Full pre-commit pipeline (Stage 2) |
-| `composites/commit` | `github.com/context-and-oss/cicd/src/composites/commit@v6.5.1` | Full commit pipeline — source gate + `--artifact container\|archive\|none` tail (Stage 2 + Stage 4, [ADR-005](docs/decisions/ADR-005-commit-stage-code-and-artifact.md)) |
-| `composites/dast` | `github.com/context-and-oss/cicd/src/composites/dast@v6.5.1` | Running-app DAST on its own cadence — `--app url\|service\|container`; not a merge gate ([reference](docs/reference/dast.md)) |
+### Ready-made pipelines
 
-Each module has a `README.md` beside its source (for example
-[`src/quality/README.md`](src/quality/README.md)). Cross-cutting helpers
-(`src/cross-cutting/`: `evidence`, `report`, `contract`, `intent`, `pages`) are
-documented in the [reference](docs/reference/index.md).
+The [composites](docs/how-to-guides/use-complete-pipeline.md) package the
+results into a directory. Read `comment.md` for the summary and
+`combined-evidence.json` for the verdict.
+
+| Composite | When to use it | Address |
+|---|---|---|
+| [precommit](src/composites/precommit/README.md) | Check source before merge with `run` | `github.com/context-and-oss/cicd/src/composites/precommit@v6.5.1` |
+| [commit](src/composites/commit/README.md) | Check merged source and [what you ship](docs/decisions/ADR-005-commit-stage-code-and-artifact.md). Choose the build with `--artifact`. | `github.com/context-and-oss/cicd/src/composites/commit@v6.5.1` |
+| [dast](src/composites/dast/README.md) | Check a [running application](docs/reference/dast.md) separately. Export the result of `scan` before calling `package`. | `github.com/context-and-oss/cicd/src/composites/dast@v6.5.1` |
+
+### Individual modules
+
+[Run one function](docs/how-to-guides/use-individual-modules.md) in an
+existing job. Checks return JSON files. Builds return containers or
+directories that you can pass to other functions.
+
+| Module | What it does | Address |
+|---|---|---|
+| [quality](src/quality/README.md) | Lint, run tests and measure coverage | `github.com/context-and-oss/cicd/src/quality@v6.5.1` |
+| [security](src/security/README.md) | Check code, dependencies, secrets, images and running apps | `github.com/context-and-oss/cicd/src/security@v6.5.1` |
+| [risk](src/risk/README.md) | Validate policy decisions. AI discovery is a separate, optional step. | `github.com/context-and-oss/cicd/src/risk@v6.5.1` |
+| [build](src/build/README.md) | Build images or archives and generate component inventories | `github.com/context-and-oss/cicd/src/build@v6.5.1` |
+| [notify](src/notify/README.md) | Format summaries or send notifications to Teams, GitHub or Azure DevOps | `github.com/context-and-oss/cicd/src/notify@v6.5.1` |
+
+### Groups of checks for custom pipelines
+
+The stage modules return lists of evidence files for [your own pipeline](docs/how-to-guides/build-your-own-pipeline.md).
+Their numbers come from the [delivery model](docs/explanation/continuous-delivery/cd-model/stages.md).
+See the [roadmap](ROADMAP.md) for other stages.
+
+| Stage | What it groups | Address |
+|---|---|---|
+| [stage-2](src/stage-2/README.md) | Source checks including licence policy and optional change intent | `github.com/context-and-oss/cicd/src/stage-2@v6.5.1` |
+| [stage-4](src/stage-4/README.md) | Container build, component inventory and image scan only | `github.com/context-and-oss/cicd/src/stage-4@v6.5.1` |
+
+Cross-cutting helpers [combine evidence](src/cross-cutting/evidence),
+[extract reports](src/cross-cutting/report/README.md), [check intent](src/cross-cutting/intent/README.md),
+[verify contracts](src/cross-cutting/contract/main.go) and [build a static dashboard](src/cross-cutting/pages/main.go).
+The commit workflow does not publish Pages.
 
 ---
 

@@ -1,42 +1,84 @@
 # Use individual modules
 
-Use individual modules when you want one capability without adopting the full
-pre-commit or commit pipeline.
+Keep your existing CI job and add one function where you need it. For
+example, if your pipeline already builds the application, you can run
+its tests with `quality` or check the image you already built with `security`.
 
-First read [availability and source access](../../README.md#availability-and-source-access):
-public modules support anonymous fetching; private copies require read-only access.
-Use a separate source checkout and local `-m` paths when needed.
-Default SAST rules have [Semgrep Rules License restrictions](../../THIRD_PARTY_NOTICES.md#default-semgrep-rules--semgrep-rules-license-v10-not-apache-20).
+| I want to… | Call | Result |
+|---|---|---|
+| Lint and test my project | [`quality check`](#quality) or [`quality test` with my own command](use-without-dockerfile.md#witnessed-tests-and-coverage-quality-test) | JSON with the verdict and available test counts |
+| Check code and dependencies | [`security scan-source`](#source-security) | JSON with findings and tool results |
+| Check an existing image | [`security scan-image`](#image-security) | JSON for that image |
+| Enforce reviewed decisions | [`risk validate`](#risk) | Policy result without an AI call |
+| Build an image or list its components | [`build build` or `build sbom`](#build-and-sbom) | A container or a JSON report, respectively |
+| Preview a pull request summary | [`notify github-build-comment`](#notifications) | Markdown you can read locally |
 
-The standalone commands below are **inspection examples**, not CI gates. For a gate,
-remove the specific previous output before export, stop on any execution/export
-failure, and grade each fresh required envelope with `jq -e '.passed == true'`.
-Read warnings, errors, suppressions and per-source scope/examined metadata too;
-passing does not establish complete coverage. `include` selects quality languages,
-not directories or the scope of every scanner.
+Want the checks bundled with one verdict? [Use a composite](use-complete-pipeline.md).
+
+## Before you run a module
+
+Run the shell examples from a **trusted application checkout** with Git,
+Docker running, [Dagger](https://docs.dagger.io/install) and [jq](https://jqlang.org/).
+Replace the example repository URL with a credential-free URL. The
+`-m` address selects the released module. The `--src` or `--source`
+argument points to the code you want it to read.
+
+Use `functions` to see what the module offers and `--help` to see the
+arguments for one function. These commands load the module without running
+your tests. Substitute any address from the [module directory](../../README.md#module-reference)
+in the first command to explore a different module.
+
+```bash
+dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.1 functions
+dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.1 call check --help
+```
+
+Public modules allow anonymous access. For a private copy, set up
+[read-only source access](../../README.md#availability-and-source-access)
+or point `-m` to a separate local checkout.
+
+The [Go example](#quality) shows a complete gate. The other local examples
+show how to inspect a result. For CI, follow the [GitHub Actions](#github-actions-example)
+or [Azure DevOps](#azure-devops-example) example. Always export to a fresh
+path, stop if export fails and [read the verdict](../tutorials/getting-started.md#read-a-verdict)
+of every required check. Keep reports outside the source tree when running
+several checks so later steps don't scan earlier output.
 
 ## Quality
 
-Run linting and unit tests:
+For Go, require a passing verdict **and** at least one passing test.
+For automatic language detection, use the [multi-language example](../../README.md#run-your-first-check).
 
 ```bash
+audit=$(mktemp -d) &&
+echo "Evidence directory: $audit" &&
 dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.1 call check \
-  --src . \
-  --include go \
-  --fail-on HIGH \
+  --src . --include go --fail-on HIGH \
   --commit-sha "$(git rev-parse HEAD)" \
   --branch "$(git branch --show-current)" \
-  --repo-url "https://github.com/your-org/your-repo" \
-  export --path ./evidence-quality.json
+  --repo-url https://example.com/your-repo \
+  export --path "$audit/go.json" &&
+jq '{passed, testsByLanguage, errors, warnings}' "$audit/go.json" &&
+jq -e -s 'length == 1 and (.[0] |
+  .passed == true and
+  (.testsByLanguage.go.passed | type == "number" and . > 0) and
+  .testsByLanguage.go.failed == 0
+)' "$audit/go.json" >/dev/null
 ```
 
-Repeat `--include` for the languages you want, or omit it to let the module
-detect supported languages. Supported values are `go`, `node`, `python`, and
-`dotnet`.
+The last line fails if the test counts are missing or every test skipped.
+Repeat `--include` to select languages (`go`, `node`, `python`, `dotnet`).
+This selects quality tools and leaves other scans unchanged. To require
+tests for another language, change `--include go` and both `.go` keys in the
+filter to match the language, for example `--include node` and `.node`. For multiple
+languages, require the count checks for each one. Keep any existing
+checks for specific test suites or coverage thresholds.
 
 ## Source security
 
-Run SAST, secrets detection, and filesystem vulnerability scanning:
+This check looks for problems in the code, exposed secrets and vulnerable
+dependencies. Review the [default scanning rule terms](../../THIRD_PARTY_NOTICES.md#default-semgrep-rules--semgrep-rules-license-v10-not-apache-20)
+first. On .NET projects, check [what runs during the scan](../../src/security/README.md).
 
 ```bash
 dagger -m github.com/context-and-oss/cicd/src/security@v6.5.1 call scan-source \
@@ -225,7 +267,7 @@ jobs:
       - name: Gate on the verdict
         # dagger call exits 0 whatever the verdict; it is in the file. A
         # missing file or a missing `passed` fails here too.
-        run: jq -e '.passed == true' ./evidence-security.json > /dev/null
+        run: jq -e -s 'length == 1 and .[0].passed == true' ./evidence-security.json > /dev/null
 
       - name: Upload evidence
         if: always()
@@ -235,15 +277,10 @@ jobs:
           path: ./evidence-security.json
 ```
 
-If you use `quality`, `risk`, `build`, or `notify` instead, keep the auth and
-install steps and replace only the `dagger -m ... call ...` command.
-
-Keep the gate step whichever module you call. `dagger call` exits 0 whatever
-the verdict — a run with HIGH findings and a run whose scanner never started
-both export a file and succeed — so the verdict lives only in the envelope's
-`passed` field. A scanner that could not run is named in `errors[]` and sets
-`passed: false` at every `--fail-on`, `NONE` included; the gate is what turns
-that into a red job.
+When substituting another **evidence-producing check**, update the export
+and verdict paths together. A build may return a container or directory, and
+a notification preview returns a rendered document. Only grade `passed` on
+an evidence envelope. See [return types](../tutorials/getting-started.md#how-the-pieces-fit).
 
 To upload SARIF to GitHub code scanning, wrap one or more evidence files with
 `cross-cutting/evidence` first and upload the generated `findings.sarif`.
@@ -288,7 +325,7 @@ steps:
         export --path ./out/evidence-security.json
     displayName: Run source security scan
 
-  - bash: jq -e '.passed == true' ./out/evidence-security.json > /dev/null
+  - bash: jq -e -s 'length == 1 and .[0].passed == true' ./out/evidence-security.json > /dev/null
     displayName: Gate on the verdict
 
   - publish: ./out/evidence-security.json

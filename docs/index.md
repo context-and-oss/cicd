@@ -1,39 +1,34 @@
 # Documentation
 
-Use published releases for remote module, action and reusable-workflow examples.
-Public modules can be fetched anonymously; private copies require read-only access,
-and workflow/action access follows the hosting platform's policy. See
-[availability and source access](../README.md#availability-and-source-access)
-for the separate source-checkout/local-module alternative.
+cicd runs checks on your source code and the builds you ship. The same
+[Dagger](https://dagger.io) functions run locally and in CI. You choose
+what to check and what should block a merge. Your team keeps control of
+approvals and deployment.
+
+**Start with the [sample walkthrough](tutorials/getting-started.md).**
+See why a passing test can still leave a pull request red. If you already
+have a project open, [run one check on your code](../README.md#run-your-first-check).
 
 ## Getting started
 
-If you are deciding whether this belongs in your delivery flow, start with
-[Getting started](./tutorials/getting-started.md). It answers the practical first
-questions: why use these modules, how to run everything, how to run only one
-piece, how to build your own pipeline, and how to combine modules without taking
-the whole stack.
+| Your situation | First step | Next step |
+|---|---|---|
+| We already have CI | [Choose a single module](how-to-guides/use-individual-modules.md) for a missing check | [Compare results](how-to-guides/adopt-incrementally.md) before [replacing an existing step](reference/step-mapping.md) |
+| We want standard checks on every pull request | [Run the precommit composite locally](how-to-guides/use-complete-pipeline.md#run-the-complete-pre-commit-pipeline-locally) | Copy the [GitHub Actions](how-to-guides/use-complete-pipeline.md#github-actions) or [Azure DevOps](how-to-guides/use-complete-pipeline.md#azure-devops) starter |
+| We want to check what we ship | [Choose a container, archive or source-only run](../README.md#choose-the-commit-pipeline) | [Verify the build before deployment](how-to-guides/build-once.md#deploy-the-exact-assessed-bytes) |
+| We need a custom pipeline | [Pick a combination of modules](how-to-guides/mix-and-match-modules.md) | [Connect them in Dagger](how-to-guides/build-your-own-pipeline.md) |
 
-For direct setup work:
+## Working with a real project
 
-| Goal | Guide |
-|------|-------|
-| Run the complete pre-commit and commit pipelines | [Use the complete pipeline](./how-to-guides/use-complete-pipeline.md) |
-| Adopt only selected checks | [Use individual modules](./how-to-guides/use-individual-modules.md) |
-| Build your own Dagger pipeline around these modules | [Build your own pipeline](./how-to-guides/build-your-own-pipeline.md) |
-| Combine modules for different teams, stages, or risk levels | [Mix and match modules](./how-to-guides/mix-and-match-modules.md) |
-| Ship a zip/folder instead of a container (Dataverse, Azure Web App) | [Use the pipeline without a Dockerfile](./how-to-guides/use-without-dockerfile.md) |
+- **Setup** · [Source access](../README.md#availability-and-source-access) · [Release notes](https://github.com/context-and-oss/cicd/releases) · [Local pre-push hook](how-to-guides/run-pipeline-locally.md)
+- **Project layout** · [No Dockerfile](how-to-guides/use-without-dockerfile.md) · [Custom tests](how-to-guides/use-without-dockerfile.md#witnessed-tests-and-coverage-quality-test) · [Monorepo](reference/commit-monorepo.md)
+- **Reading results** · [Understand a verdict](tutorials/getting-started.md#read-a-verdict) · [Confirm tests ran](how-to-guides/use-individual-modules.md#quality) · [Findings by concern](reference/findings-by-concern.md)
+- **Beyond the source checks** · [Module directory](../README.md#module-reference) · [Running-app checks](reference/dast.md) · [Delivery model](explanation/continuous-delivery/cd-model/overview.md)
 
-## Four Ways to Use This Documentation
+## Browse by section
 
-The documentation is organized using the [Diataxis](https://diataxis.fr/) framework. Each quadrant serves a different need:
-
-| Section                                   | Purpose                              | Start here when...                                     |
-|-------------------------------------------|--------------------------------------|--------------------------------------------------------|
-| [Tutorials](./tutorials/index.md)         | Learning-oriented lessons            | You are new to cicd and want to learn by doing          |
-| [How-to Guides](./how-to-guides/index.md) | Task-oriented recipes                | You need to accomplish a specific goal                 |
-| [Reference](./reference/index.md)         | Information-oriented technical facts | You need accurate, complete technical details          |
-| [Explanation](./explanation/index.md)     | Understanding-oriented discussion    | You want to understand why things work the way they do |
+[Walkthroughs](tutorials/index.md) · [How-to guides](how-to-guides/index.md) ·
+[Reference](reference/index.md) · [Explanation](explanation/index.md)
 
 The [engineering doctrine](./explanation/doctrine.md) is the one page to read
 before changing a scanner, linter or gate, and the [glossary](./explanation/glossary.md)

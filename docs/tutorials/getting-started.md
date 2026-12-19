@@ -1,154 +1,165 @@
 # Getting started
 
-`context-and-oss/cicd` is a set of reusable Dagger modules for continuous delivery.
-You can use the complete pipelines, call one module at a time, or compose your
-own flow from the same building blocks.
+Imagine you're reviewing a pull request. The tests passed. Is the change
+ready to merge? In this walkthrough you'll run the tests, change the coverage
+requirement, then check the same code for problems the tests can't catch.
+You won't need a CI account, a webhook or a change to your own project.
 
-**Source access:** public modules can be fetched anonymously; private copies
-require read-only access. Verify the referenced release and the hosting platform's
-workflow/action access policy. See
-[availability and source access](../../README.md#availability-and-source-access)
-for separate source-checkout/local-`-m` use. Feed and notification tokens do not
-grant module access. Default SAST rules have
-[Semgrep Rules License restrictions](../../THIRD_PARTY_NOTICES.md#default-semgrep-rules--semgrep-rules-license-v10-not-apache-20).
+## Try the Go fixture
 
-## Why use it?
+The fixture is a tiny sample application. It has a test for a division
+function and a dependency with a known vulnerability. We'll use it as
+input only. There's no need to run the application or install Go.
 
-Use these modules when you want delivery checks that are portable across CI
-systems and reproducible on a developer machine.
+Start Docker and open a Bash terminal. You'll need Git, the
+[Dagger CLI](https://docs.dagger.io/install) (CI uses 0.20.8) and
+[jq](https://jqlang.org/) to read JSON. From a directory **outside your
+application**, get the release used in this walkthrough.
 
-The modules give you:
+```bash
+git clone --depth 1 --branch v6.5.1 https://github.com/context-and-oss/cicd.git &&
+cd cicd
+```
 
-| Need | What this repo provides |
-|------|-------------------------|
-| Consistent checks | The same Dagger module runs locally, in GitHub Actions, and in Azure DevOps |
-| Evidence | Each domain module returns a JSON evidence envelope with provenance, findings, and pass/fail state |
-| Selective adoption | You can adopt `quality`, `security`, `risk`, `build`, or `notify` independently |
-| Composability | Stage and composite modules wire domain modules into pre-commit and commit pipelines |
-| CI portability | Starter templates exist for GitHub Actions and Azure DevOps |
+Already have that [checkout](../../README.md#availability-and-source-access)?
+Start in its root, where you can see both `src/` and `testdata/`. Stay there
+for all three examples. The first run downloads tool images and can take
+longer than subsequent runs.
 
-GitHub Actions and Azure DevOps are both first-class paths in these guides. The
-module calls are the same in both systems; only auth, secrets, triggers, and
-artifact publishing differ.
+### 1. Run one module
+
+A **module** provides functions you can call from your terminal or CI.
+Here we ask the `quality` module to lint the sample (look for common
+coding mistakes) and run its tests.
+
+```bash
+audit=$(mktemp -d) &&
+echo "Evidence directory: $audit" &&
+dagger -m ./src/quality call check \
+  --src ./testdata/go-app --include go --fail-on HIGH \
+  --commit-sha local --branch main --repo-url https://example.com \
+  export --path "$audit/quality.json" &&
+jq '{passed, testsByLanguage, coverageByLanguage, errors, warnings}' "$audit/quality.json" &&
+jq -e -s 'length == 1 and .[0].passed == true' "$audit/quality.json" >/dev/null
+```
+
+Look for `passed: true`, a passing Go test and 50% coverage. That means
+the test exercised half the statements measured in the sample. The JSON
+file is the **evidence**. Keep it to understand the result later.
+
+| Part of the command | What it means |
+|---|---|
+| `-m ./src/quality call check` | Load this module and call its `check` function. |
+| `--src ./testdata/go-app` | Check the sample directory. This is the code under review. |
+| `--include go --fail-on HIGH` | Select Go and block findings rated HIGH or CRITICAL. |
+| `--commit-sha`, `--branch`, `--repo-url` | Label the report. These sample values don't select or download any code. |
+| `export --path` | Save the result outside the source tree. |
+| `jq` and `jq -e -s` | Show the result, then require exactly one JSON document with `passed` equal to boolean `true`. |
+
+### 2. Raise the coverage requirement
+
+Keep the same code and ask for 100% coverage. **Expect exit status 1**
+from the final command.
+
+```bash
+audit=$(mktemp -d) &&
+echo "Evidence directory: $audit" &&
+dagger -m ./src/quality call check \
+  --src ./testdata/go-app --include go --fail-on HIGH --min-coverage 100 \
+  --commit-sha local --branch main --repo-url https://example.com \
+  export --path "$audit/strict.json" &&
+jq '{passed, errors, checks: [.sources[] | {tool, passed, outcome}]}' "$audit/strict.json" &&
+jq -e -s 'length == 1 and .[0].passed == true' "$audit/strict.json" >/dev/null
+```
+
+The test still passes. The `coverage` row says `FAILED` and `errors` gives
+the measured and required percentages. Dagger successfully wrote the file.
+The last line makes the shell fail on the verdict inside it. That's a
+**gate**. The `&&` between commands also stops the sequence if export fails.
+
+### 3. Run the pull request composite
+
+A **composite** connects modules for a common task. `precommit` runs quality
+again, adds source security and policy checks, then collects the results
+in one directory. You can run it directly without installing a Git hook.
+Review the [default scanning rule terms](../../THIRD_PARTY_NOTICES.md#default-semgrep-rules--semgrep-rules-license-v10-not-apache-20)
+before running this step.
+
+```bash
+audit=$(mktemp -d) &&
+echo "Evidence directory: $audit" &&
+dagger -m ./src/composites/precommit call run \
+  --src ./testdata/go-app --fail-on HIGH \
+  --commit-sha local --branch main --repo-url https://example.com \
+  export --path "$audit/precommit" &&
+jq '{passed, errors, warnings, checks: [.sources[]? | {tool, passed, outcome}]}' \
+  "$audit/precommit/combined-evidence.json" &&
+jq -e -s 'length == 1 and .[0].passed == true' "$audit/precommit/combined-evidence.json" >/dev/null
+```
+
+Run `cat "$audit/precommit/comment.md"` to read the pull request summary.
+Compare the **Tests** row with **SCA** (software composition analysis,
+which checks dependencies). Here's what to expect across the three runs.
+
+| Run | Go test | Overall verdict | Why |
+|---|---|---|---|
+| `quality check` | Pass | Pass | The sample meets the default quality requirements. |
+| Same check with `--min-coverage 100` | Pass | Fail | Coverage is 50%. |
+| `precommit run` | Pass | Fail | The 100% requirement is gone. A dependency finding reaches the HIGH threshold. |
+
+Look for `go-test` passing and a `trivy` row with `FINDINGS` in the JSON.
+Findings can change as the vulnerability database changes.
+
+## Read a verdict
+
+For a single check, open its JSON file. For a composite, start with
+`combined-evidence.json`. Read `passed` for the overall decision and
+`sources` for each tool's result. Check `errors`, `warnings` and the
+scope of the run even when the job passes.
+
+| What happened? | Where to look |
+|---|---|
+| Dagger stopped before exporting | Check the terminal error, Docker, access to the module and downloads. There is no verdict to accept. |
+| A tool reported `ERROR` | Read `errors` and the individual report listed in `parts/index.json`. Fix the failed run before interpreting a zero count. |
+| A tool reported `FAILED` | Read the test results or coverage threshold. The tool ran and the code failed a requirement. |
+| A check reported `FINDINGS` | Review the findings and threshold. `passed` tells you whether they block the job. |
+| A result is missing or `SKIPPED` | Read `warnings` and `concerns/index.json`. Confirm the required tools and tests actually ran. |
+
+Setting `--fail-on NONE` lets findings through. A required scanner that
+couldn't run still fails the check. See [severity thresholds](../how-to-guides/use-complete-pipeline.md#tune-the-gate)
+and [findings by concern](../reference/findings-by-concern.md).
 
 ## How the pieces fit
 
-| Layer | Modules | Use when |
-|-------|---------|----------|
-| Domain modules | `quality`, `security`, `risk`, `build`, `notify` | You want one capability |
-| Stage modules | `stage-2`, `stage-4` | You want standard stage behavior without notification and audit wrapping |
-| Composite modules | `composites/precommit`, `composites/commit` | You want a ready-to-run CI entry point |
-| Cross-cutting modules | `cross-cutting/evidence`, `cross-cutting/report`, `cross-cutting/contract` | You are building a custom pipeline |
+| What you call | What you get | What to do with it |
+|---|---|---|
+| A check such as `quality check` | One JSON file | Read `passed` and check the scope. |
+| A build such as `build build` or `build build-archive` | A container or directory | Pass it to the next function in your pipeline. |
+| A group such as `stage-2 run` or `stage-4 run` | A list of evidence files | Use the source checks or container checks in a custom pipeline. |
+| `composites/precommit run` or `composites/commit run` | An audit directory | Read `comment.md` and gate on `combined-evidence.json`. |
 
 ## Run your first check
 
-Install Docker, the Dagger CLI and [jq](https://jqlang.org/), then run a source
-security scan from the root of your application repository:
+Switch to the root of a **trusted application repository**. Follow the
+[quality example](../../README.md#run-your-first-check). It changes `-m` to a
+released module address and `--src` to `.`, so your code stays in your
+repository. Use a credential-free URL and check the detected languages
+and [test counts](../how-to-guides/use-individual-modules.md#quality).
 
-```bash
-rm -f ./evidence-security.json &&
-dagger -m github.com/context-and-oss/cicd/src/security@v6.5.1 call scan-source \
-  --src . \
-  --fail-on HIGH \
-  --commit-sha "$(git rev-parse HEAD)" \
-  --branch "$(git branch --show-current)" \
-  --repo-url "https://github.com/your-org/your-repo" \
-  export --path ./evidence-security.json &&
-jq -e '.passed == true' ./evidence-security.json > /dev/null &&
-echo "security scan passed"
-```
+## Move the checks into CI
 
-The `dagger call` exits 0 whatever it found: it reports whether the call ran,
-not what the scan concluded. The verdict is in the file, and the `jq -e` line is
-what turns it into an exit code. The `&&` chain means a failed export can never
-fall through to grading an old file. To see why a run did not pass:
+Choose the smallest change that helps your team.
 
-```bash
-jq '{passed, outcome, findingsBySeverity, errors, warnings, sources, examined, rules}' evidence-security.json
-```
+- **Keep your current pipeline.** [Add one module](../how-to-guides/use-individual-modules.md)
+  alongside an existing job. [Compare the two](../how-to-guides/adopt-incrementally.md)
+  on the same commits before retiring any existing check.
+- **Start with the standard workflows.** Use `precommit` for pull requests.
+  After merge, `commit` repeats the source checks and can build and check
+  what you ship. [Choose a build](../../README.md#choose-the-commit-pipeline),
+  then follow the [GitHub Actions](../how-to-guides/use-complete-pipeline.md#github-actions)
+  or [Azure DevOps](../how-to-guides/use-complete-pipeline.md#azure-devops) instructions.
+- **Control the order yourself.** [Combine a few checks in a script](../how-to-guides/mix-and-match-modules.md)
+  or [pass build outputs between Dagger modules](../how-to-guides/build-your-own-pipeline.md).
 
-| Field | Meaning |
-|-------|---------|
-| `passed` | The verdict. `false` when a finding reaches `--fail-on`, and also when a scanner could not run, at every `--fail-on` level, `NONE` included |
-| `outcome` | What happened: `CLEAN` (ran, found nothing), `FINDINGS` (ran, found something; `passed` says whether it trips the gate), `FAILED` (ran, and what it ran against failed, such as a test suite), `SKIPPED` (nothing to do, by choice), `ERROR` (could not produce a usable result) |
-| `findingsBySeverity` | What was found, counted by severity |
-| `errors` | Non-runs and other gate failures; read before trusting a zero |
-| `warnings` | Partial parsing, timeouts, suppressions, omitted archives and other scope limitations can appear here without failing the verdict |
-| `sources`, `examined`, `rules` | Per-producer status and available examination/rule metadata; inspect alongside native reports |
-
-The full file also embeds each tool's native report, SARIF or CycloneDX, when the
-tool produced one. `passed` is a gate decision, not proof of clean or full-scope
-examination. Preserve existing coverage minima, blocking licence policies,
-full-history secrets scans and live credential verification until equivalent
-scope and enforcement are configured and verified.
-
-To make a job fail on the verdict, gate on `passed` after the call, chained with
-`&&` or in a script running under `set -e`. Check one file per `jq -e`: given
-several files, it exits on the last one only.
-
-```bash
-jq -e '.passed == true' evidence-security.json > /dev/null
-```
-
-CI gates need that verdict check; explicitly labelled shadow/inspection examples
-intentionally omit it. Without grading, evidence can report failure while blocking
-nothing.
-
-## Use it entirely
-
-Use both composite pipelines:
-
-- `composites/precommit` for pull requests and non-main branches. It runs
-  quality checks, source security scanning, risk validation, evidence wrapping,
-  and optional notification.
-- `composites/commit` for the main branch. It runs the same source gate as
-  pre-commit, then an `--artifact container|archive|none` tail — building and
-  scanning an OCI image, an archive, or neither — wraps evidence, and
-  optionally notifies. cicd never publishes the artifact; deployment stays in
-  your repo.
-
-Start here: [Use the complete pipeline](../how-to-guides/use-complete-pipeline.md).
-
-## Use only some of it
-
-Call a domain module directly when you want one capability:
-
-```bash
-rm -f ./evidence-quality.json &&
-dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.1 call check \
-  --src . \
-  --include go \
-  --fail-on HIGH \
-  --commit-sha "$(git rev-parse HEAD)" \
-  --branch "$(git branch --show-current)" \
-  --repo-url "https://github.com/your-org/your-repo" \
-  export --path ./evidence-quality.json &&
-jq -e '.passed == true' ./evidence-quality.json > /dev/null
-```
-
-Start here: [Use individual modules](../how-to-guides/use-individual-modules.md).
-
-Both GitHub Actions and Azure DevOps examples are included in that guide.
-
-## Build your own
-
-Build your own Dagger module when your pipeline has repo-specific order,
-approval, deployment, or reporting rules. Import the domain modules you need,
-call them in your preferred order, and use `cross-cutting/evidence` when you want
-one combined audit directory.
-
-Start here: [Build your own pipeline](../how-to-guides/build-your-own-pipeline.md).
-
-## Mix and match
-
-Common combinations:
-
-| Scenario | Modules |
-|----------|---------|
-| Fast PR gate | `quality` + `security scan-source` |
-| Main branch image gate | `build` + `security scan-image` |
-| Governance review | `risk scan` locally, `risk validate` in CI |
-| Full PR experience | `composites/precommit` |
-| Full main-branch artifact flow | `composites/commit` |
-
-Start here: [Mix and match modules](../how-to-guides/mix-and-match-modules.md).
+Before making a job required, [try a failing test in a pull request](../how-to-guides/use-complete-pipeline.md#verify-the-handoff).
+Confirm that the job fails, the evidence is available and the fixed test passes.
