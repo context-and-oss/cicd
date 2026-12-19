@@ -24,10 +24,10 @@ dagger init --sdk go --name app-ci
 Add dependencies on the modules you want:
 
 ```bash
-dagger install github.com/context-and-oss/cicd/src/quality@v6.5.3
-dagger install github.com/context-and-oss/cicd/src/security@v6.5.3
-dagger install github.com/context-and-oss/cicd/src/risk@v6.5.3
-dagger install github.com/context-and-oss/cicd/src/cross-cutting/evidence@v6.5.3
+dagger install github.com/context-and-oss/cicd/src/quality@v7.0.0
+dagger install github.com/context-and-oss/cicd/src/security@v7.0.0
+dagger install github.com/context-and-oss/cicd/src/risk@v7.0.0
+dagger install github.com/context-and-oss/cicd/src/cross-cutting/evidence@v7.0.0
 dagger develop
 cd ..  # return to the application root for the ./ci commands below
 ```
@@ -188,7 +188,7 @@ jobs:
 
       - name: Install Dagger
         # Checksum-verified download, no `curl install.sh | sh`.
-        uses: context-and-oss/cicd/.github/actions/install-dagger@v6.5.3
+        uses: context-and-oss/cicd/.github/actions/install-dagger@v7.0.0
         with:
           version: 0.20.8
 

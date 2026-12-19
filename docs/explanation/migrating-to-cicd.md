@@ -94,7 +94,7 @@ permissions:
 
 jobs:
   precommit:
-    uses: context-and-oss/cicd/.github/workflows/precommit.yml@v6.5.3
+    uses: context-and-oss/cicd/.github/workflows/precommit.yml@v7.0.0
     with:
       test-cmd: npm ci --ignore-scripts && ./node_modules/.bin/vitest run --coverage --coverage.reporter=json-summary --coverage.reportsDirectory=/tmp/cov
       coverage-path: /tmp/cov/coverage-summary.json

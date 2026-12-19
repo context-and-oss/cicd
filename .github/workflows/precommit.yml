@@ -4,7 +4,7 @@
 # Caller job excerpt. Keep the permissions and triggers in templates/github-actions/precommit.yml.
 #   jobs:
 #     precommit:
-#       uses: context-and-oss/cicd/.github/workflows/precommit.yml@v6.5.3
+#       uses: context-and-oss/cicd/.github/workflows/precommit.yml@v7.0.0
 #       secrets:
 #         TEAMS_WEBHOOK: ${{ secrets.TEAMS_WEBHOOK }}
 #         NPM_FEED_TOKEN: ${{ secrets.NPM_FEED_TOKEN }}
@@ -641,7 +641,7 @@ jobs:
 
           # Export outside the checkout. Only a completed call hands its directory to later steps.
           evidence_dir=$(mktemp -d "$RUNNER_TEMP/cicd-audit.XXXXXX")
-          run_with_disk_guard dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/precommit@v6.5.3 call run \
+          run_with_disk_guard dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/precommit@v7.0.0 call run \
             --src . \
             --fail-on "$FAIL_ON" \
             --commit-sha "${GITHUB_SHA}" \

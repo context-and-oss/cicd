@@ -63,7 +63,7 @@ permissions:
 
 jobs:
   precommit:
-    uses: context-and-oss/cicd/.github/workflows/precommit.yml@v6.5.3
+    uses: context-and-oss/cicd/.github/workflows/precommit.yml@v7.0.0
     secrets:
       TEAMS_WEBHOOK: ${{ secrets.TEAMS_WEBHOOK }}
       NPM_FEED_TOKEN: ${{ secrets.NPM_FEED_TOKEN }}

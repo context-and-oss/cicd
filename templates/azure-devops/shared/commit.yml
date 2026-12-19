@@ -504,7 +504,7 @@ steps:
       esac
       # Expose the directory only after a successful export, including on reused agents.
       run_dir="$(mktemp -d "${AGENT_TEMPDIRECTORY:?}/cicd.XXXXXX")" || exit 1
-      dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/commit@v6.5.3 call run \
+      dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/commit@v7.0.0 call run \
         --src . \
         --artifact "${ARTIFACT:-container}" \
         --fail-on HIGH \
