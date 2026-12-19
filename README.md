@@ -47,7 +47,7 @@ directory so the next run won't scan it.
 ```bash
 audit=$(mktemp -d) &&
 echo "Evidence directory: $audit" &&
-dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.2 call check \
+dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.3 call check \
   --src . --fail-on HIGH \
   --commit-sha "$(git rev-parse HEAD)" \
   --branch "$(git branch --show-current)" \
@@ -165,9 +165,9 @@ results into a directory. Read `comment.md` for the summary and
 
 | Composite | When to use it | Address |
 |---|---|---|
-| [precommit](src/composites/precommit/README.md) | Check source before merge with `run` | `github.com/context-and-oss/cicd/src/composites/precommit@v6.5.2` |
-| [commit](src/composites/commit/README.md) | Check merged source and [what you ship](docs/decisions/ADR-005-commit-stage-code-and-artifact.md). Choose the build with `--artifact`. | `github.com/context-and-oss/cicd/src/composites/commit@v6.5.2` |
-| [dast](src/composites/dast/README.md) | Check a [running application](docs/reference/dast.md) separately. Export the result of `scan` before calling `package`. | `github.com/context-and-oss/cicd/src/composites/dast@v6.5.2` |
+| [precommit](src/composites/precommit/README.md) | Check source before merge with `run` | `github.com/context-and-oss/cicd/src/composites/precommit@v6.5.3` |
+| [commit](src/composites/commit/README.md) | Check merged source and [what you ship](docs/decisions/ADR-005-commit-stage-code-and-artifact.md). Choose the build with `--artifact`. | `github.com/context-and-oss/cicd/src/composites/commit@v6.5.3` |
+| [dast](src/composites/dast/README.md) | Check a [running application](docs/reference/dast.md) separately. Export the result of `scan` before calling `package`. | `github.com/context-and-oss/cicd/src/composites/dast@v6.5.3` |
 
 ### Individual modules
 
@@ -177,11 +177,11 @@ directories that you can pass to other functions.
 
 | Module | What it does | Address |
 |---|---|---|
-| [quality](src/quality/README.md) | Lint, run tests and measure coverage | `github.com/context-and-oss/cicd/src/quality@v6.5.2` |
-| [security](src/security/README.md) | Check code, dependencies, secrets, images and running apps | `github.com/context-and-oss/cicd/src/security@v6.5.2` |
-| [risk](src/risk/README.md) | Validate policy decisions. AI discovery is a separate, optional step. | `github.com/context-and-oss/cicd/src/risk@v6.5.2` |
-| [build](src/build/README.md) | Build images or archives and generate component inventories | `github.com/context-and-oss/cicd/src/build@v6.5.2` |
-| [notify](src/notify/README.md) | Format summaries or send notifications to Teams, GitHub or Azure DevOps | `github.com/context-and-oss/cicd/src/notify@v6.5.2` |
+| [quality](src/quality/README.md) | Lint, run tests and measure coverage | `github.com/context-and-oss/cicd/src/quality@v6.5.3` |
+| [security](src/security/README.md) | Check code, dependencies, secrets, images and running apps | `github.com/context-and-oss/cicd/src/security@v6.5.3` |
+| [risk](src/risk/README.md) | Validate policy decisions. AI discovery is a separate, optional step. | `github.com/context-and-oss/cicd/src/risk@v6.5.3` |
+| [build](src/build/README.md) | Build images or archives and generate component inventories | `github.com/context-and-oss/cicd/src/build@v6.5.3` |
+| [notify](src/notify/README.md) | Format summaries or send notifications to Teams, GitHub or Azure DevOps | `github.com/context-and-oss/cicd/src/notify@v6.5.3` |
 
 ### Groups of checks for custom pipelines
 
@@ -191,8 +191,8 @@ See the [roadmap](ROADMAP.md) for other stages.
 
 | Stage | What it groups | Address |
 |---|---|---|
-| [stage-2](src/stage-2/README.md) | Source checks including licence policy and optional change intent | `github.com/context-and-oss/cicd/src/stage-2@v6.5.2` |
-| [stage-4](src/stage-4/README.md) | Container build, component inventory and image scan only | `github.com/context-and-oss/cicd/src/stage-4@v6.5.2` |
+| [stage-2](src/stage-2/README.md) | Source checks including licence policy and optional change intent | `github.com/context-and-oss/cicd/src/stage-2@v6.5.3` |
+| [stage-4](src/stage-4/README.md) | Container build, component inventory and image scan only | `github.com/context-and-oss/cicd/src/stage-4@v6.5.3` |
 
 Cross-cutting helpers [combine evidence](src/cross-cutting/evidence),
 [extract reports](src/cross-cutting/report/README.md), [check intent](src/cross-cutting/intent/README.md),
