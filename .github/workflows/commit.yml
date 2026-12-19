@@ -4,7 +4,7 @@
 # Invoked by consumer repos via:
 #   jobs:
 #     commit:
-#       uses: context-and-oss/cicd/.github/workflows/commit.yml@v6.5.0
+#       uses: context-and-oss/cicd/.github/workflows/commit.yml@v6.5.1
 #       with:
 #         artifact: container   # container | archive | none
 #       secrets:
@@ -733,7 +733,7 @@ jobs:
 
           # Never merge a fresh export with an earlier candidate or verdict.
           rm -rf -- ./audit-evidence
-          run_with_disk_guard dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/commit@v6.5.0 call run \
+          run_with_disk_guard dagger --progress=plain -m github.com/context-and-oss/cicd/src/composites/commit@v6.5.1 call run \
             --src . \
             --artifact "$ARTIFACT" \
             --fail-on "$FAIL_ON" \
@@ -792,7 +792,7 @@ jobs:
 
       - name: Upload SARIF to Code Scanning
         if: always() && steps.code-scanning.outputs.enabled == 'true'
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           sarif_file: ./audit-evidence/findings.sarif
           category: cicd-commit
