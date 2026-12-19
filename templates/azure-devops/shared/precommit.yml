@@ -459,7 +459,7 @@ steps:
       esac
       # Expose the directory only after a successful export, including on reused agents.
       run_dir="$(mktemp -d "${AGENT_TEMPDIRECTORY:?}/cicd.XXXXXX")" || exit 1
-      dagger -m github.com/context-and-oss/cicd/src/composites/precommit@v6.5.3 call run \
+      dagger -m github.com/context-and-oss/cicd/src/composites/precommit@v7.0.0 call run \
         --src . \
         --fail-on HIGH \
         --commit-sha "$(Build.SourceVersion)" \
@@ -585,7 +585,7 @@ steps:
       fi
       # ADO_ORG is consumer-supplied, so it arrives via env: and is quoted here
       # rather than spliced in as an ADO macro.
-      dagger -m github.com/context-and-oss/cicd/src/notify@v6.5.3 call ado \
+      dagger -m github.com/context-and-oss/cicd/src/notify@v7.0.0 call ado \
         --summary "$CICDEVIDENCEDIR/combined-evidence.json" \
         --pipeline-name precommit \
         --org "$ADO_ORG" \

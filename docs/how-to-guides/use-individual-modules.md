@@ -29,8 +29,8 @@ your tests. Substitute any address from the [module directory](../../README.md#m
 in the first command to explore a different module.
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.3 functions
-dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.3 call check --help
+dagger -m github.com/context-and-oss/cicd/src/quality@v7.0.0 functions
+dagger -m github.com/context-and-oss/cicd/src/quality@v7.0.0 call check --help
 ```
 
 Public modules allow anonymous access. For a private copy, set up
@@ -52,7 +52,7 @@ For automatic language detection, use the [multi-language example](../../README.
 ```bash
 audit=$(mktemp -d) &&
 echo "Evidence directory: $audit" &&
-dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.3 call check \
+dagger -m github.com/context-and-oss/cicd/src/quality@v7.0.0 call check \
   --src . --include go --fail-on HIGH \
   --commit-sha "$(git rev-parse HEAD)" \
   --branch "$(git branch --show-current)" \
@@ -81,7 +81,7 @@ dependencies. Review the [default scanning rule terms](../../THIRD_PARTY_NOTICES
 first. On .NET projects, check [what runs during the scan](../../src/security/README.md).
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-source \
+dagger -m github.com/context-and-oss/cicd/src/security@v7.0.0 call scan-source \
   --src . \
   --fail-on HIGH \
   --commit-sha "$(git rev-parse HEAD)" \
@@ -93,7 +93,7 @@ dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-source \
 Scope a scan when a repository has generated or vendored content:
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-source \
+dagger -m github.com/context-and-oss/cicd/src/security@v7.0.0 call scan-source \
   --src . \
   --path services/api \
   --exclude vendor \
@@ -110,7 +110,7 @@ dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-source \
 Scan a built container image:
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-image \
+dagger -m github.com/context-and-oss/cicd/src/security@v7.0.0 call scan-image \
   --image alpine:3.19 \
   --fail-on HIGH \
   --commit-sha "$(git rev-parse HEAD)" \
@@ -124,7 +124,7 @@ dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-image \
 Run a passive OWASP ZAP baseline scan against a live target:
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-web \
+dagger -m github.com/context-and-oss/cicd/src/security@v7.0.0 call scan-web \
   --target https://staging.example.com \
   --mode baseline \
   --fail-on HIGH \
@@ -141,7 +141,7 @@ Use `--mode full` only against environments you own and are authorized to attack
 Validate committed `findings.json` and `decisions.json` in CI:
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/risk@v6.5.3 call validate \
+dagger -m github.com/context-and-oss/cicd/src/risk@v7.0.0 call validate \
   --source . \
   --fail-on HIGH \
   --commit-sha "$(git rev-parse HEAD)" \
@@ -160,7 +160,7 @@ before running it. Policy-only `validate` does not perform AI discovery.
 Generate those files during an authorized local review:
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/risk@v6.5.3 call scan \
+dagger -m github.com/context-and-oss/cicd/src/risk@v7.0.0 call scan \
   --source . \
   export --path .
 ```
@@ -173,7 +173,7 @@ the decisions in CI.
 Build an OCI image (this command alone does not retain an SBOM):
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/build@v6.5.3 call build \
+dagger -m github.com/context-and-oss/cicd/src/build@v7.0.0 call build \
   --src . \
   --commit-sha "$(git rev-parse HEAD)" \
   --branch "$(git branch --show-current)" \
@@ -184,7 +184,7 @@ The following is a **separate standalone inventory of Alpine**, not of the
 application image above:
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/build@v6.5.3 call sbom \
+dagger -m github.com/context-and-oss/cicd/src/build@v7.0.0 call sbom \
   --image alpine:3.19 \
   --commit-sha "$(git rev-parse HEAD)" \
   --branch "$(git branch --show-current)" \
@@ -202,7 +202,7 @@ use the [commit composite](use-complete-pipeline.md), which connects them.
 Build a PR or build-summary comment from an evidence file:
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/notify@v6.5.3 call github-build-comment \
+dagger -m github.com/context-and-oss/cicd/src/notify@v7.0.0 call github-build-comment \
   --summary ./evidence-security.json \
   --pipeline-name security \
   export --path ./comment.md
@@ -213,7 +213,7 @@ envelope of its own, so export it — that document is the only place that says
 whether the card arrived:
 
 ```bash
-dagger -m github.com/context-and-oss/cicd/src/notify@v6.5.3 call teams \
+dagger -m github.com/context-and-oss/cicd/src/notify@v7.0.0 call teams \
   --summary ./evidence-security.json \
   --pipeline-name security \
   --webhook-url env:TEAMS_WEBHOOK \
@@ -248,7 +248,7 @@ jobs:
 
       - name: Install Dagger
         # Checksum-verified download, no `curl install.sh | sh`.
-        uses: context-and-oss/cicd/.github/actions/install-dagger@v6.5.3
+        uses: context-and-oss/cicd/.github/actions/install-dagger@v7.0.0
         with:
           version: 0.20.8
 
@@ -256,7 +256,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -f ./evidence-security.json
-          dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-source \
+          dagger -m github.com/context-and-oss/cicd/src/security@v7.0.0 call scan-source \
             --src . \
             --fail-on HIGH \
             --commit-sha "$GITHUB_SHA" \
@@ -316,7 +316,7 @@ steps:
       set -euo pipefail
       mkdir -p ./out
       rm -f ./out/evidence-security.json
-      dagger -m github.com/context-and-oss/cicd/src/security@v6.5.3 call scan-source \
+      dagger -m github.com/context-and-oss/cicd/src/security@v7.0.0 call scan-source \
         --src . \
         --fail-on HIGH \
         --commit-sha "$(Build.SourceVersion)" \
