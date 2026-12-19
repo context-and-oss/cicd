@@ -394,6 +394,7 @@
       ".github/workflows/release.yml"
     ],
     "local_actions": [
+      ".github/actions/consumer-guard/action.yml",
       ".github/actions/install-dagger/action.yml",
       ".github/actions/install-git-cliff/action.yml"
     ]

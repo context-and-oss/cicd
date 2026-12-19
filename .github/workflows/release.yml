@@ -250,6 +250,16 @@ jobs:
             fi
           fi
 
+      - name: Check release candidate in consumer repositories
+        id: consumers
+        if: steps.deliver.outputs.result == 'pr-open' || steps.deliver.outputs.result == 'released'
+        uses: ./.github/actions/consumer-guard
+        with:
+          mode: ${{ vars.CICD_CONSUMER_GUARD }}
+          targets: ${{ secrets.CICD_CONSUMER_TARGETS }}
+          client-id: ${{ secrets.CICD_CONSUMER_CLIENT_ID }}
+          private-key: ${{ secrets.CICD_CONSUMER_PRIVATE_KEY }}
+
       # Generated before the tag exists: `--unreleased` means "since the newest
       # tag", so running this after tagging would produce empty notes. Same
       # generator as cd.yml: different note generators would produce different
@@ -260,10 +270,9 @@ jobs:
 
       - name: Create and push tag
         if: steps.deliver.outputs.result == 'pr-open' || steps.deliver.outputs.result == 'released'
-        run: |
-          set -euo pipefail
-          git tag "v${VERSION}"
-          git push origin "v${VERSION}"
+        env:
+          CANDIDATE: ${{ steps.consumers.outputs.candidate }}
+        run: bash scripts/ci/tag-candidate.sh
 
       - name: Create GitHub release
         if: steps.deliver.outputs.result == 'pr-open' || steps.deliver.outputs.result == 'released'

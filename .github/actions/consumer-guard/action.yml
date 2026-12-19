@@ -1,0 +1,51 @@
+name: Check release candidate in consumer repositories
+description: Exercise the merged commit and report the exact runs before tagging.
+inputs:
+  mode:
+    description: Empty or advisory warns on a non-pass. Required blocks tagging.
+    required: false
+  targets:
+    description: Private repository and job inventory as JSON.
+    required: true
+  client-id:
+    description: Dedicated GitHub App client ID.
+    required: true
+  private-key:
+    description: Dedicated GitHub App private key.
+    required: true
+outputs:
+  candidate:
+    description: The commit checked by the guard.
+    value: ${{ steps.prepare.outputs.candidate }}
+runs:
+  using: composite
+  steps:
+    - id: prepare
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        candidate=$(git rev-parse --verify HEAD)
+        echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+        python3 scripts/consumer_guard.py prepare
+
+    - id: app
+      if: steps.prepare.outputs.repositories != '' && inputs.client-id != '' && inputs.private-key != ''
+      # Always reach the verdict step, including an App authentication failure.
+      continue-on-error: true
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        owner: ${{ github.repository_owner }}
+        repositories: ${{ steps.prepare.outputs.repositories }}
+        permission-actions: write
+
+    - name: Dispatch and verify consumer runs
+      shell: bash
+      env:
+        CANDIDATE: ${{ steps.prepare.outputs.candidate }}
+        MODE: ${{ inputs.mode }}
+        TARGETS: ${{ inputs.targets }}
+        GH_TOKEN: ${{ steps.app.outputs.token }}
+      run: python3 scripts/consumer_guard.py
