@@ -1,27 +1,84 @@
 # Changelog
 
-## Unreleased — consumer documentation and publication readiness
+See [GitHub Releases](https://github.com/context-and-oss/cicd/releases) for
+the release notes for each tag. This page highlights changes that affect
+adoption, upgrades and evidence readers.
 
-- Correct consumer commands, evidence-gate examples, scope and authentication
-  guidance against the implemented interfaces.
-- Distinguish current source availability from anonymous access, fork CI,
-  reporting delivery and a completed human-reviewed release cycle.
+## Unreleased
 
-These notes describe pending source changes, not a new tag or a claim that
-publication or release approval has happened.
+- [Precommit preparation](docs/how-to-guides/build-once.md#configure-shared-preparation)
+  now shares a Node or .NET workspace with lint and one selected test.
+  Both GitHub Actions and Azure Pipelines accept the preparation inputs.
+- Evidence schema 1.12.0 adds optional `sources[].durationMs`. The summary
+  shows per-tool timings when available and explains missing reports.
+  A missing verdict still blocks the job.
 
-## v5.1.3 — clean-source bootstrap
+- **Breaking gate changes.** Native quality fails on no supported language,
+  missing test counts or zero executed tests. Caller-supplied commands fail
+  when recognized counts prove no tests ran. Empty and entirely skipped
+  evidence bundles fail. Compose only relevant checks for docs-only trees.
+- The [coverage gate](docs/how-to-guides/use-complete-pipeline.md#coverage-baseline-and-enforcement)
+  defaults to a one-point tolerance on GitHub and Azure, including native
+  tests. Lost measurements and invalid supplied baselines block gated runs.
+  Precommit adds a default-branch run alongside commit to seed its own history.
+  Review CI usage, artifact permissions, branch names and existing thresholds.
+- [Application mode](docs/reference/commit-monorepo.md) resolves Node and
+  .NET packages, emits a scoped CycloneDX SBOM and checks dependency licences.
+  Include project manifests and supported lockfiles in the checkout. Inventory
+  errors fail the run. Application vulnerability assessment remains skipped.
+- The licence check on a supplied SBOM now uses only supported SBOM flags.
 
-The canonical repository has independent clean history and a matching
-`v5.1.3` bootstrap tag/release. Managed module references name that baseline.
-It includes the Stage 2 source gate, the commit composite's explicit
-`container|archive|none` artifact paths, and running-app DAST on its own cadence.
-See [README.md](README.md#module-reference) for the implemented modules.
+- The GitHub commit and precommit workflows and the Azure DevOps starters
+  export into new directories outside the checkout. The gate requires one
+  JSON object with a boolean `passed`. The GitHub DAST report applies
+  the same verdict check. These GitHub workflows return an empty
+  `evidence-artifact` when the upload produced no artifact. Keep checking
+  the job result before publishing.
+- The local runner clears its previous verdict and rejects malformed verdicts
+  even in advisory mode. The repository and the copyable starter now run
+  the same script.
+- [Getting started](docs/tutorials/getting-started.md) demonstrates a passing
+  check and a deliberate coverage failure. The [setup guide](docs/how-to-guides/use-complete-pipeline.md)
+  includes a rollout check for each platform.
 
-The bootstrap establishes source availability for authorized readers; it does
-not prove public visibility, anonymous fetching, public-fork CI, private-report
-delivery or an ordinary required-human-review-compliant release cycle. Those
-checks remain separate. Retired Git history and GitHub state were not imported.
+These changes are in the working source. A caller pinned to a released workflow
+keeps that version's behaviour. For copied Azure or local runners, review and
+merge template changes as well as updating module pins.
+
+## v6.1.0 through v6.5.0
+
+| Release | What changed for evidence readers |
+|---|---|
+| v6.5.0 | Findings can carry a `category` and `classificationSource`. Treat an absent category as unclassified. |
+| v6.4.0 | Tool rows disclose attributed errors, warnings and omissions. Check suppressed and accepted counts before interpreting zero findings. |
+| v6.3.0 | CI uploads a separate [findings-by-concern artifact](docs/reference/findings-by-concern.md). |
+| v6.2.0 | Each concern file lists its own findings, with a separate cap and listing counts. |
+| v6.1.0 | Evidence can identify the producing run and distinguish a PR head from the scanned commit. Intent has its own concern. |
+
+## Upgrading from v5 to v6
+
+**v6.0.0 changes the source gate.** Update filters that look for the
+`semgrep` tool name or message prefix to match `opengrep`. Review new
+results before enforcing the upgrade. The source check also runs Roslyn
+analyzers for supported .NET projects, executing MSBuild logic, and zizmor
+for GitHub workflows. Read the [security module upgrade notes](src/security/README.md)
+for coverage limits, partial results and the separate advisory taint check.
+
+**v6.0.1 removes Pages publishing from the commit workflow.** The
+`deploy-pages` input is deprecated and ignored. Keep report publication in
+your own workflow using the [evidence handoff](docs/decisions/ADR-006-the-consumer-publishes-release-reports.md).
+
+## v5.1.4 through v5.1.8
+
+These patches corrected adoption examples and source-access guidance, updated
+scanner execution and partial-result reporting, and repaired private npm feed
+authentication in the quality module.
+
+## v5.1.3
+
+The initial source release included the Stage 2 source gate, the commit
+composite's `container`, `archive` and `none` paths, and independent running-app
+DAST. See the [module map](README.md#module-reference) for current entry points.
 
 ## Source preparation history
 

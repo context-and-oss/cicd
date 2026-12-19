@@ -172,8 +172,8 @@ on:
     # still reports passed=false rather than an empty string.
     outputs:
       evidence-artifact:
-        description: 'Name of the uploaded evidence artifact (combined-evidence.json, findings.sarif, sbom.cdx.json, comment.md). The mode is in the name so a baseline and a full run in the same workflow run do not collide. 90-day retention. Note that sbom.cdx.json is present but EMPTY — a DAST run produces no component inventory.'
-        value: dast-evidence-${{ inputs.mode }}-${{ github.sha }}
+        description: 'Name of the uploaded evidence artifact, empty if unavailable (combined-evidence.json, findings.sarif, sbom.cdx.json, comment.md). The mode is in the name so a baseline and a full run in the same workflow run do not collide. 90-day retention. Note that sbom.cdx.json is present but EMPTY — a DAST run produces no component inventory.'
+        value: ${{ jobs.dast.outputs.evidence-artifact }}
       passed:
         description: 'Combined verdict from the evidence: "true" only when the scan ran and found nothing at or above fail-on. "false" also covers a scan that could not run — including a readiness probe that never got a served response, which fails at every threshold, NONE included.'
         value: ${{ jobs.dast.outputs.passed }}
@@ -207,7 +207,8 @@ jobs:
       security-events: write
       actions: read
     outputs:
-      passed: ${{ steps.gate.outputs.passed }}
+      evidence-artifact: ${{ steps.upload.outputs.artifact-id != '' && format('dast-evidence-{0}-{1}', inputs.mode, github.sha) || '' }}
+      passed: ${{ steps.scan.outcome == 'success' && steps.gate.outcome == 'success' && steps.gate.outputs.passed == 'true' && 'true' || 'false' }}
       findings-count: ${{ steps.gate.outputs.findings-count }}
       findings-by-severity: ${{ steps.gate.outputs.findings-by-severity }}
       gates: ${{ steps.gate.outputs.gates }}
@@ -526,7 +527,7 @@ jobs:
 
       - name: Probe Code Scanning availability
         id: code-scanning
-        if: always()
+        if: always() && steps.scan.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -580,7 +581,7 @@ jobs:
       # under one category, the weekly full scan's HIGH alerts would be closed
       # by the next nightly baseline that structurally cannot find them.
       - name: Upload SARIF to Code Scanning
-        if: always() && steps.code-scanning.outputs.enabled == 'true' && hashFiles('dast-evidence/findings.sarif') != ''
+        if: always() && steps.scan.outcome == 'success' && steps.code-scanning.outputs.enabled == 'true' && hashFiles('dast-evidence/findings.sarif') != ''
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           sarif_file: ./dast-evidence/findings.sarif
@@ -600,7 +601,7 @@ jobs:
       # attempt. Uploaded before the report is published, so the report can
       # name it only when it exists.
       - name: Stage findings by concern
-        if: always()
+        if: always() && steps.scan.outcome == 'success'
         env:
           EVIDENCE_DIR: ./dast-evidence
         run: |
@@ -613,7 +614,7 @@ jobs:
 
       - name: Upload findings by concern
         id: upload-concerns
-        if: always()
+        if: always() && steps.scan.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dast-concerns-${{ inputs.mode }}
@@ -634,11 +635,11 @@ jobs:
         run: |
           set -euo pipefail
           [ -f "$REPORT" ] || exit 0
-          printf '\n**Findings by concern:** artifact `%s` in this run: `concerns/index.json` and one JSON file per concern. `gh run download %s -R %s -n %s`\n' \
+          printf "\n**Findings by concern:** artifact \`%s\` in this run: \`concerns/index.json\` and one JSON file per concern. \`gh run download %s -R %s -n %s\`\n" \
             "$CONCERNS_ARTIFACT" "$GITHUB_RUN_ID" "$GITHUB_REPOSITORY" "$CONCERNS_ARTIFACT" >> "$REPORT"
 
       - name: Publish job summary
-        if: always()
+        if: always() && steps.scan.outcome == 'success'
         run: |
           set -uo pipefail
           if [ -f ./dast-evidence/comment.md ]; then
@@ -652,11 +653,14 @@ jobs:
           fi
 
       - name: Upload evidence
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always() && hashFiles('dast-evidence/**') != ''
+        if: always() && steps.scan.outcome == 'success' && hashFiles('dast-evidence/**') != ''
         with:
           name: dast-evidence-${{ inputs.mode }}-${{ github.sha }}
           path: ./dast-evidence/
+          overwrite: true
+          if-no-files-found: error
           retention-days: 90
 
       # The composite is a producer: it writes combined-evidence.json with
@@ -668,6 +672,8 @@ jobs:
       - name: Gate on evidence
         id: gate
         if: always()
+        env:
+          EXECUTION: ${{ steps.scan.outcome }}
         run: |
           set -euo pipefail
           # Pessimistic defaults first: both exit-1 paths below leave outputs
@@ -683,14 +689,17 @@ jobs:
             echo "findings-by-severity="
             echo "gates="
           } >> "$GITHUB_OUTPUT"
-          if [ ! -f ./dast-evidence/combined-evidence.json ]; then
-            echo "::error::combined-evidence.json missing — the composite failed before producing evidence. Nothing was scanned; this is not a clean run."
+          if [ "$EXECUTION" != success ] || [ ! -f ./dast-evidence/combined-evidence.json ]; then
+            echo "::error::The export failed or combined-evidence.json is missing. No verdict is available."
             exit 1
           fi
           # Plain assignment on purpose: under set -e a jq that cannot parse
           # the file exits here, before any real value is written, so the
           # pessimistic defaults above are what the caller reads.
-          passed=$(jq -r '.passed' ./dast-evidence/combined-evidence.json)
+          passed=$(jq -sr '
+            if length == 1 and (.[0].passed | type == "boolean") then .[0].passed
+            else error("expected one JSON object with a boolean passed field") end
+          ' ./dast-evidence/combined-evidence.json)
           {
             echo "passed=$passed"
             echo "findings-count=$(jq -r '.findingsCount // 0' ./dast-evidence/combined-evidence.json)"

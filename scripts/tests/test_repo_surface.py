@@ -380,7 +380,13 @@ class SurfaceFixture:
         )
         self.write("src/composites/commit/README.md", f"# commit\n\n`{_pin('src/composites/commit')}`\n")
         self.write("src/quality/README.md", f"# quality\n\n`{_pin('src/quality')}`\n")
-        self.write("docs/index.md", "# Docs\n\n- [Use the pipeline](how-to-guides/use-the-pipeline.md)\n")
+        self.write(
+            "docs/index.md",
+            "# Docs\n\n- [Use the pipeline](how-to-guides/use-the-pipeline.md)\n"
+            "- [Start](tutorials/getting-started.md)\n"
+            "- [Commit](../src/composites/commit/README.md)\n"
+            "- [Quality](../src/quality/README.md)\n",
+        )
         self.write(
             "docs/how-to-guides/use-the-pipeline.md",
             "# Use the pipeline\n\nBack to [the index](../index.md).\n\n"
@@ -912,6 +918,18 @@ class PinGuardTests(FixtureTestCase):
 
 
 class LocalLinkTests(FixtureTestCase):
+    def test_isolated_cycle_and_example_links_are_not_navigation(self) -> None:
+        self.fx.write("README.md", "```md\n[docs](docs/index.md)\n```\n")
+        self.fx.append("CLAUDE.md", "\n[docs](docs/index.md)\n")
+        problems = check_local_links(self.fx.load())
+        self.assertCountEqual(
+            problems,
+            [f"{page}  unreachable from README.md through docs or module READMEs"
+             for page in ("docs/index.md", "docs/how-to-guides/use-the-pipeline.md",
+                          "docs/tutorials/getting-started.md", "src/quality/README.md",
+                          "src/composites/commit/README.md")],
+        )
+
     def test_broken_relative_link_is_named(self) -> None:
         self.fx.append("docs/index.md", "\nSee [the risk module](../risk/README.md).\n")
         problems = check_local_links(self.fx.load())

@@ -2,6 +2,13 @@
 
 Full pre-commit pipeline: runs the stage-2 source gate (quality, security, risk, and — with `--require-intent` — the change-intent gate) via a single `dag.Stage2().Run` call, aggregates evidence, and optionally posts a Teams notification. This is the primary consumer entry point for stage-2 checks.
 
+For optional preparation the composite calls `Quality.Prepare` once,
+then forwards the result to stage-2. Only stage-2 dispatches the checks.
+Keep the selection rules synchronized with commit. Reject mixed
+caller-supplied state and preparation commands before preparing anything.
+The optional `noCoverageDrop` switch lets generated clients request a
+zero tolerance even when the SDK omits zero-valued numbers.
+
 ## Entry function
 
 Abridged below — and abridged without a parameter count on purpose, because the

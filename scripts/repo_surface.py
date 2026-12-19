@@ -806,13 +806,20 @@ def check_dagger_commands(inv: Inventory, *, resolve_local: bool = True) -> list
 
 
 def check_local_links(inv: Inventory) -> list[str]:
-    """Every local markdown link in an active surface must resolve."""
+    """Resolve local links and check that readers can reach the public docs."""
     problems: list[str] = []
+    root = inv.root.resolve()
+    links: dict[str, set[str]] = {}
+    pages = {p for p in inv.active_surfaces if p.startswith("docs/") and p.endswith(".md")}
+    pages.update(f"{m}/README.md" for m in inv.modules if (root / m / "README.md").is_file())
     for rel in inv.active_surfaces:
         path = inv.root / rel
         if path.suffix.lower() != ".md" or not path.is_file():
             continue
+        fenced = False
         for lineno, line in enumerate(path.read_text().splitlines(), 1):
+            if line.lstrip().startswith(("```", "~~~")):
+                fenced = not fenced
             for match in MD_LINK_SCAN.finditer(line):
                 target = match.group("target").strip()
                 if not target or _NON_LOCAL_LINK.match(target):
@@ -829,7 +836,7 @@ def check_local_links(inv: Inventory) -> list[str]:
                 )
                 try:
                     resolved = resolved.resolve()
-                    resolved.relative_to(inv.root.resolve())
+                    dest = resolved.relative_to(root).as_posix()
                 except ValueError:
                     problems.append(
                         f"{rel}:{lineno}  link '{target}' escapes the repository"
@@ -837,6 +844,20 @@ def check_local_links(inv: Inventory) -> list[str]:
                     continue
                 if not resolved.exists():
                     problems.append(f"{rel}:{lineno}  broken local link '{target}'")
+                elif not fenced and not match.group().startswith("!") and dest in pages:
+                    links.setdefault(rel, set()).add(dest)
+
+    # A cycle of guides can each have an incoming link and still have no
+    # path from the front page. Only follow reader-facing Markdown here.
+    seen = {"README.md"}
+    pending = list(seen)
+    while pending:
+        for dest in links.get(pending.pop(), ()):
+            if dest not in seen:
+                seen.add(dest)
+                pending.append(dest)
+    for page in sorted(pages - seen):
+        problems.append(f"{page}  unreachable from README.md through docs or module READMEs")
     return problems
 
 

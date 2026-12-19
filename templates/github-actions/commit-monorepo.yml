@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   evidence:
@@ -57,8 +58,10 @@ jobs:
           {"label":"client","language":"node","cmd":"sh ci/app-a-test.sh","coveragePath":"evidence-out/client-coverage.json"},
           {"label":"plugin","language":"dotnet","cmd":"sh ci/app-a-plugin-test.sh","coveragePath":"evidence-out/plugin-coverage.xml"}
         ]
-      # SBOM, dependency vulnerability and dependency licence assessments are
-      # intentionally skipped for now; the evidence explicitly records this.
+      # Use a release with app inventory and coverage support. Keep the
+      # repository dependency vulnerability check. See docs/reference/commit-monorepo.md.
+      # coverage-gate: gate
+      # coverage-tolerance: "1.0"
       artifact: archive
       build-cmd: sh ci/app-a-build.sh
       output-path: dist/app-a

@@ -134,16 +134,24 @@ func (m *Evidence) Wrap(
 		return nil, fmt.Errorf("envelope %d: unrecognised format", i)
 	}
 
+	var disclosure *envelope
 	if omitSbom {
-		deferred, err := deferredAppDependencies(envs, repo, start)
+		disclosure, err = deferredAppDependencies(envs, repo, start)
 		if err != nil {
 			return nil, err
 		}
-		data, err := json.Marshal(deferred)
+	} else if appId != "" {
+		var hasInventory bool
+		disclosure, hasInventory = appInventoryStatus(envs, repo, start)
+		// A failed restore must not produce a placeholder empty inventory.
+		omitSbom = !hasInventory
+	}
+	if disclosure != nil {
+		data, err := json.Marshal(disclosure)
 		if err != nil {
 			return nil, err
 		}
-		envs = append(envs, deferred)
+		envs = append(envs, disclosure)
 		raws = append(raws, string(data))
 	}
 	combined := buildCombined(moduleName, moduleStage, repo, envs, start)

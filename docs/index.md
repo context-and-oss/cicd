@@ -20,7 +20,7 @@ have a project open, [run one check on your code](../README.md#run-your-first-ch
 
 ## Working with a real project
 
-- **Setup** · [Source access](../README.md#availability-and-source-access) · [Release notes](https://github.com/context-and-oss/cicd/releases) · [Local pre-push hook](how-to-guides/run-pipeline-locally.md)
+- **Setup** · [Source access](../README.md#availability-and-source-access) · [Release notes](https://github.com/context-and-oss/cicd/releases) · [Upgrade notes](../CHANGELOG.md) · [Local pre-push hook](how-to-guides/run-pipeline-locally.md)
 - **Project layout** · [No Dockerfile](how-to-guides/use-without-dockerfile.md) · [Custom tests](how-to-guides/use-without-dockerfile.md#witnessed-tests-and-coverage-quality-test) · [Monorepo](reference/commit-monorepo.md)
 - **Reading results** · [Understand a verdict](tutorials/getting-started.md#read-a-verdict) · [Confirm tests ran](how-to-guides/use-individual-modules.md#quality) · [Findings by concern](reference/findings-by-concern.md)
 - **Beyond the source checks** · [Module directory](../README.md#module-reference) · [Running-app checks](reference/dast.md) · [Delivery model](explanation/continuous-delivery/cd-model/overview.md)

@@ -70,8 +70,7 @@ const (
 // shape ADR-005 added for exactly that case — is legitimate, and failing it
 // would be a permanent red with no remedy available to the consumer: --fail-on
 // NONE deliberately does not suppress a non-run, so the one knob they would
-// reach for could not clear it either. Same reasoning as quality's
-// NO LANGUAGE DETECTED, same shape as intent-gate's NOT REQUIRED.
+// reach for could not clear it either. The caller deliberately chose none.
 //
 // The remedy names --artifact, which is the commit composite's flag and not
 // this module's: the consumer types it, and a message naming this module's own

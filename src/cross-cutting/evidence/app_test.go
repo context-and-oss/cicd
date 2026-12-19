@@ -16,7 +16,7 @@ func TestDeferredDependenciesAreSkippedNotClean(t *testing.T) {
 		t.Fatalf("deferral became a clean measurement: %+v", e)
 	}
 	combined := buildCombined(moduleName, moduleStage, repoContext{AppID: "app-a"}, []*envelope{e}, time.Now())
-	if !combined.Passed || !strings.Contains(strings.Join(combined.Warnings, " "), "NOT ASSESSED") {
+	if combined.Passed || combined.Outcome != OutcomeSkipped || len(combined.Errors) == 0 || !strings.Contains(strings.Join(combined.Warnings, " "), "NOT ASSESSED") {
 		t.Fatalf("combined evidence lost the intentional skip: %+v", combined)
 	}
 	failed := &envelope{ModuleName: "quality", Passed: false, Outcome: OutcomeError, Errors: []string{"test failed"}}
@@ -82,5 +82,20 @@ func TestApplicationsHaveDistinctSBOMAndSARIFIdentities(t *testing.T) {
 	}
 	if string(da.Runs[0]) == string(db.Runs[0]) {
 		t.Fatal("SARIF identities collide")
+	}
+}
+
+func TestAppInventoryDoesNotImplyAssessment(t *testing.T) {
+	repo := repoContext{AppID: "app-a"}
+	parts := []*envelope{{Concern: ConcernSBOM, CycloneDXReport: json.RawMessage(`{"components":[]}`), Passed: true, Outcome: OutcomeClean}}
+	status, inventory := appInventoryStatus(parts, repo, time.Now())
+	if !inventory || status == nil || status.Outcome != OutcomeSkipped || len(status.Sources) != 1 || status.Sources[0].Concern != ConcernSCA || status.Sources[0].Scope != "application-dependencies" {
+		t.Fatalf("inventory=%t status=%+v", inventory, status)
+	}
+	if duplicate, _ := appInventoryStatus(append(parts, status), repo, time.Now()); duplicate != nil {
+		t.Fatal("duplicate assessment status")
+	}
+	if _, ok := appInventoryStatus(nil, repo, time.Now()); ok {
+		t.Fatal("missing inventory counted as present")
 	}
 }

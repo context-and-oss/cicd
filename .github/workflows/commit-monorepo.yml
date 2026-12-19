@@ -3,6 +3,14 @@ name: Commit app evidence (reusable)
 on:
   workflow_call:
     inputs:
+      coverage-gate:
+        description: 'Compare coverage with this app on the default branch. Use gate, warn or an empty string to disable.'
+        type: string
+        default: 'gate'
+      coverage-tolerance:
+        description: 'Allowed drop per language, in percentage points.'
+        type: string
+        default: '1.0'
       parallelism:
         description: 'Independent check groups, and declared test legs, in flight: integer 1–4. Default 1 preserves sequential execution. Peak containers reach 2p-1 (p test legs beside p-1 other groups). Does not change compiler/test-runner concurrency or runner capacity.'
         type: number
@@ -36,7 +44,7 @@ on:
         required: true
         type: string
       artifact:
-        description: 'archive | none. SBOM and dependency assessments are disabled in this workflow.'
+        description: 'archive | none. Both include the application dependency inventory.'
         required: true
         type: string
       build-cmd:
@@ -84,9 +92,8 @@ on:
         default: ''
       license-exclude:
         description: >-
-          Comma-separated globs whose licence declarations are reported but not
-          judged against the policy, e.g. "docs/**". It narrows scope, never
-          findings: there is no way to exclude a licence by name.
+          Comma-separated source file globs such as "docs/**". Excluded
+          declarations are reported separately. Package licences stay in scope.
         type: string
         default: ''
       npm-feed-url:
@@ -120,11 +127,12 @@ on:
         description: 'Name of the uploaded findings-by-concern artifact: concerns/index.json and one JSON file per concern, each with that concern''s findings, the commit and the run. The app id is in the name. Empty when nothing was uploaded. Download it by run id with this name; a re-run attempt replaces it. 90-day retention.'
         value: ${{ jobs.commit.outputs.concerns-artifact }}
       passed:
-        description: 'True when execution and enabled gates passed. SBOM and dependency assessments are intentionally skipped.'
+        description: 'True when execution and enabled gates passed. Application dependency vulnerability assessment is skipped.'
         value: ${{ jobs.commit.outputs.passed }}
 
 permissions:
   contents: read
+  actions: read
 
 env:
   DAGGER_VERSION: "0.20.8"
@@ -142,7 +150,7 @@ jobs:
       build-artifact-id: ${{ steps.build-artifact.outputs.artifact-id }}
       evidence-artifact: ${{ steps.identity.outputs.evidence-artifact }}
       concerns-artifact: ${{ steps.upload-concerns.outputs.artifact-id != '' && format('commit-concerns-{0}', inputs.app-id) || '' }}
-      passed: ${{ steps.execute.outcome == 'success' && steps.gate.outputs.passed == 'true' && (inputs.artifact == 'none' || steps.build-artifact.outcome == 'success') && 'true' || 'false' }}
+      passed: ${{ steps.execute.outcome == 'success' && steps.gate.outcome == 'success' && steps.gate.outputs.passed == 'true' && (inputs.artifact == 'none' || steps.build-artifact.outcome == 'success') && 'true' || 'false' }}
     steps:
       - name: Validate identity
         env:
@@ -204,9 +212,54 @@ jobs:
           fi
           echo "_EXPERIMENTAL_DAGGER_RUNNER_HOST=docker-image://$engine" >> "$GITHUB_ENV"
 
+      # Compare only earlier successful pushes from this caller. A service
+      # failure must not look like the first run of a new workflow.
+      - name: Fetch coverage ratchet baseline
+        id: baseline
+        if: inputs.coverage-gate != ''
+        continue-on-error: ${{ inputs.coverage-gate == 'warn' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          LANE: commit
+          APP: ${{ inputs.app-id }}
+        run: |
+          set -euo pipefail
+          wf="${GITHUB_WORKFLOW_REF%%@*}"
+          wf=$(jq -rn --arg name "${wf##*/}" '$name | @uri')
+          branch=$(gh api "repos/$REPO" --jq '.default_branch' | jq -Rer 'select(length>0) | @uri')
+          runs=$(gh api "repos/$REPO/actions/workflows/$wf/runs?branch=$branch&event=push&status=success&per_page=30")
+          jq -e '.workflow_runs | type=="array"' <<< "$runs" >/dev/null
+          rows=$(jq -r --argjson number "$GITHUB_RUN_NUMBER" '
+            .workflow_runs | map(select(.run_number < $number)) | sort_by(-.run_number)[] |
+            [.id,.head_sha,.run_attempt] | @tsv' <<< "$runs")
+          while read -r run sha attempt; do
+            [[ -n "$run" ]] || continue
+            name="$LANE-evidence-$sha"
+            if [[ -n "$APP" ]]; then name="$LANE-evidence-$APP-$sha-$attempt"; fi
+            artifacts=$(gh api "repos/$REPO/actions/runs/$run/artifacts?name=$name")
+            jq -e '.artifacts | type=="array"' <<< "$artifacts" >/dev/null
+            if ! jq -e --arg name "$name" 'any(.artifacts[]; .name==$name and .expired==false)' <<< "$artifacts" >/dev/null; then continue; fi
+            dir=$(mktemp -d "$RUNNER_TEMP/coverage.XXXXXX")
+            gh run download "$run" -R "$REPO" --name "$name" --dir "$dir"
+            file="$dir/combined-evidence.json"
+            jq -se --arg sha "$sha" --arg app "$APP" '
+              length==1 and (.[0] | .passed==true and .repo.commitSha==$sha and
+              (.repo.appId // "")==$app and (has("coverageByLanguage") == false or (.coverageByLanguage|type=="object")))' "$file" >/dev/null
+            if ! jq -e '(.coverageByLanguage | length)>0' "$file" >/dev/null; then continue; fi
+            echo "Coverage ratchet baseline: $name (run $run)"
+            echo "file=$file" >> "$GITHUB_OUTPUT"
+            exit 0
+          done <<< "$rows"
+          echo "::warning::No measured coverage in the last 30 eligible pushes. The first successful measured default-branch push seeds the baseline."
+          echo "file=" >> "$GITHUB_OUTPUT"
+
       - name: Execute app checks and collect evidence
         id: execute
         env:
+          RATCHET_MODE: ${{ inputs.coverage-gate }}
+          RATCHET_TOLERANCE: ${{ inputs.coverage-tolerance }}
+          RATCHET_BASELINE: ${{ steps.baseline.outputs.file }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           APP_ID: ${{ inputs.app-id }}
           SOURCE_PATHS: ${{ inputs.source-paths }}
@@ -234,8 +287,11 @@ jobs:
           NUGET_FEED_TOKEN: ${{ secrets.NUGET_FEED_TOKEN }}
         run: |
           evidence_dir=$(mktemp -d "$RUNNER_TEMP/commit-evidence.XXXXXX")
-          echo "evidence-path=$evidence_dir" >> "$GITHUB_OUTPUT"
           extra=(--parallelism "$PARALLELISM")
+          if [[ -n "${RATCHET_MODE:-}" ]]; then
+            extra+=(--coverage-gate "$RATCHET_MODE" --tolerance "$RATCHET_TOLERANCE")
+            [[ -z "$RATCHET_BASELINE" ]] || extra+=(--baseline "$RATCHET_BASELINE")
+          fi
           [[ -z "$PREPARE_CMD" ]] || extra+=(--prepare-cmd "$PREPARE_CMD")
           [[ -z "$PREPARE_LANGUAGE" ]] || extra+=(--prepare-language "$PREPARE_LANGUAGE")
           [[ -z "$PREPARE_TEST_LABEL" ]] || extra+=(--prepare-test-label "$PREPARE_TEST_LABEL")
@@ -298,11 +354,12 @@ jobs:
             --fail-on "$FAIL_ON" --sast-rulesets "$SAST_RULESETS" --license-gate "$LICENSE_GATE" \
             --npm-feed-url "$NPM_FEED_URL" --nuget-feed-url "$NUGET_FEED_URL" \
             --commit-sha "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            "${extra[@]}" export --path "$evidence_dir"
+            "${extra[@]}" export --path "$evidence_dir" || exit 1
+          echo "evidence-path=$evidence_dir" >> "$GITHUB_OUTPUT"
 
       - name: Upload evidence
         id: upload
-        if: always() && steps.execute.outcome == 'success'
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: commit-evidence-${{ inputs.app-id }}-${{ github.sha }}-${{ github.run_attempt }}
@@ -326,7 +383,7 @@ jobs:
       # attempt. Uploaded before the report is published, so the report can
       # name it only when it exists.
       - name: Stage findings by concern
-        if: always()
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         env:
           EVIDENCE_DIR: ${{ steps.execute.outputs.evidence-path }}
         run: |
@@ -339,7 +396,7 @@ jobs:
 
       - name: Upload findings by concern
         id: upload-concerns
-        if: always()
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: commit-concerns-${{ inputs.app-id }}
@@ -364,8 +421,8 @@ jobs:
           EVIDENCE_PATH: ${{ steps.execute.outputs.evidence-path }}
         run: |
           echo 'passed=false' >> "$GITHUB_OUTPUT"
-          [[ "$EXECUTION" == success && "$UPLOAD" == success ]] || exit 1
-          jq -e '.passed == true' "$EVIDENCE_PATH/combined-evidence.json" >/dev/null
+          [[ "$EXECUTION" == success && "$UPLOAD" == success && -n "$EVIDENCE_PATH" ]] || exit 1
+          jq -se 'length == 1 and .[0].passed == true' "$EVIDENCE_PATH/combined-evidence.json" >/dev/null
           echo 'passed=true' >> "$GITHUB_OUTPUT"
 
       - name: Upload deployable candidate

@@ -30,7 +30,7 @@ dagger -m github.com/context-and-oss/cicd/src/stage-2@v6.5.3
 Inspection only, not a CI gate. Set `SHA` and `REPO_URL`. A caller-owned Dagger
 pipeline must aggregate **all** returned required envelopes and enforce the
 fresh combined verdict; checking only command success or one file is fail-open.
-For the complete clean/export/`jq -e '.passed == true'` recipe, use precommit
+For the complete clean/export/`jq -e -s 'length == 1 and .[0].passed == true'` recipe, use precommit
 linked above. Retain warnings, non-runs, suppressions and examined metadata.
 
 ```bash

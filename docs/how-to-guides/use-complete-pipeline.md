@@ -32,7 +32,7 @@ into them. The copy examples prompt before overwriting a file.
 
 | CI moment | Module | What it runs |
 |-----------|--------|--------------|
-| Pull requests and pushes to non-main branches | `composites/precommit` | Lint, tests, source security, licence and risk policy checks, plus a review summary. No deployable is built. |
+| Pull requests and branch pushes | `composites/precommit` | Lint, tests, source security, licence and risk policy checks, plus a review summary. No deployable is built. |
 | Main branch commits | `composites/commit` | Check the merged source again, then build and check what you ship according to the setting below. |
 
 | What you ship | GitHub input | Azure variable | Local arguments |
@@ -47,10 +47,10 @@ For `none`, expect source evidence only. Running-app [DAST](../reference/dast.md
 has its own schedule and runs separately from both composites.
 
 See [archive/none shapes](use-without-dockerfile.md) for non-container repositories.
-[Application mode](../reference/commit-monorepo.md) checks explicitly
-selected parts of a monorepo. It skips dependency vulnerability checks,
-dependency licence assessment and software bill of materials generation.
-Keep those checks in your existing pipeline.
+[Application mode](../reference/commit-monorepo.md) uses explicit
+app boundaries and check legs. The working source inventories Node and .NET
+dependencies and checks licence declarations. Keep the repository dependency
+vulnerability check and review any unmeasured app scope.
 
 Both pipelines run Opengrep (the SAST engine) with default rules fetched at run time from
 `semgrep/semgrep-rules`, which are under the **Semgrep Rules License v1.0**,
@@ -160,15 +160,31 @@ An omitted webhook leaves the Teams channel inactive.
 
 ### Coverage baseline and enforcement
 
-The GitHub precommit starter excludes pushes to main. Its baseline fetch looks for
-`precommit-evidence-*` in successful default-branch runs of that **same caller
-workflow**; commit workflow artifacts do not seed it. Configure a default-branch
-push path in that same precommit caller, with the same coverage-producing inputs,
-before relying on its ratchet. Verify a successful seed artifact, the next PR's
-baseline selection, and a controlled regression failure. The shipped starter pair
-does not establish this automatically. Commit coverage measurement is supported
-with `test-cmd` plus `coverage-path` or per-leg `coveragePath`; its ratchet is
-separately opt-in through `coverage-gate`.
+These defaults require a [release containing the changes](../../CHANGELOG.md#unreleased).
+The v6.5.1 release uses the earlier defaults. When upgrading, also update
+copied callers, triggers, permissions and Azure templates.
+
+1. **Run on the default branch.** The new precommit starter runs on branch
+   pushes as well as pull requests. This adds a precommit run alongside commit
+   on the default branch. Each workflow needs its own successful measured run.
+   On GitHub keep `actions: read`. On Azure set `COVERAGE_BRANCH` to your full
+   ref, and grant the build identity read access to builds and their artifacts.
+2. **Check the first measurement.** Open `combined-evidence.json`. Look for
+   percentages in `coverageByLanguage` and `skipped:no-baseline`. Native runners
+   report coverage where available. For your own commands, supply a
+   [supported report](use-without-dockerfile.md#the-coverage-ratchet) via
+   `coverage-path` or the leg's `coveragePath`. A run with no measurement
+   cannot seed a comparison.
+3. **Prove the gate.** In a test branch, lower coverage by more than one
+   percentage point. Check `coverageBaselineByLanguage`, `coverageRatchet`
+   and the job result. Expect `fail` and a failed job. A previously measured
+   language disappearing also fails. Restore the tests and rerun.
+
+The default mode is `gate` and tolerance is `1.0` percentage point. Use
+`coverage-gate` and `coverage-tolerance` on GitHub, or `COVERAGE_GATE` and
+`COVERAGE_TOLERANCE` in Azure. For an advisory comparison select `warn`.
+An empty mode disables retrieval. See the [lookup rules](../reference/index.md#evidence-envelope-fields-coverageratchet)
+for retention, caller identity and first-run behaviour.
 
 Retain minimum-coverage, blocking licence, full-history secrets and live-verification
 protections until equivalent scope and enforcement are configured and verified.
@@ -229,8 +245,8 @@ pipeline behavior.
 ```yaml
 trigger:
   branches:
-    exclude:
-      - main
+    include:
+      - '*'
 
 pr:
   branches:

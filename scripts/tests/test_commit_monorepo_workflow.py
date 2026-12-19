@@ -19,7 +19,7 @@ class ApplicationWorkflow(unittest.TestCase):
         return next(s for s in self.steps if f"        id: {identity}\n" in s)
 
     def test_evidence_only_permissions_and_actions(self):
-        self.assertRegex(self.workflow, r"(?m)^permissions:\n  contents: read\n\n")
+        self.assertRegex(self.workflow, r"(?m)^permissions:\n  contents: read\n  actions: read\n\n")
         actions = re.findall(r"(?:^|\n)\s*(?:- )?uses: ([^@\s]+)@", self.workflow)
         # Evidence, findings by concern, then the deployable candidate.
         self.assertEqual(actions, ["actions/checkout", "actions/upload-artifact", "actions/upload-artifact", "actions/upload-artifact"])
@@ -64,7 +64,7 @@ class ApplicationWorkflow(unittest.TestCase):
         self.assertIn("mktemp -d", execute)
         self.assertIn('export --path "$evidence_dir"', execute)
 
-    def test_application_workflow_has_no_sbom_execution_path(self):
+    def test_application_inventory_uses_scoped_roots_and_dependency_licences(self):
         self.assertNotIn("sbom-legs", self.workflow)
         template = (self.root / "templates/github-actions/commit-monorepo.yml").read_text()
         self.assertNotIn("sbom-legs", template)
@@ -74,7 +74,13 @@ class ApplicationWorkflow(unittest.TestCase):
         self.assertIn("CodeOnly: true", app)
         self.assertIn("ArtifactOnly: true", app)
         self.assertIn("SourceOnly: true", app)
-        self.assertIn("OmitSbom: true", app)
+        self.assertIn("LicenseExclude: o.licenseExclude", app)
+        self.assertEqual(app.count("LicenseExclude:"), 1)
+        self.assertIn("licenseExclude: licenseExclude", (self.root / "src/composites/commit/main.go").read_text())
+        self.assertNotIn("OmitSbom: true", app)
+        self.assertIn("Inventory(src, scoped, leg.Language", app)
+        self.assertIn("ScanLicensesOpts{Sbom: sbom", app)
+        self.assertIn("Baseline: o.baseline", app)
         self.assertIn('Collect(src, "lint",', app)
         wrap = (self.root / "src/cross-cutting/evidence/wrap.go").read_text()
         self.assertIn('if !omitSbom {\n\t\tif err := writeBundleFile("sbom.cdx.json", cdxJSON)', wrap)

@@ -6,6 +6,10 @@
   },
   "dependencies": [
     {
+      "name": "quality",
+      "source": "../../quality"
+    },
+    {
       "name": "stage-2",
       "source": "../../stage-2"
     },

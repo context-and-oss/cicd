@@ -100,7 +100,7 @@ The CD Model includes formal signoff points where human or automated approval is
 The following diagram shows the signoff workflow for the RA pattern,
 illustrating the five key stages and detailed signoff point indicators.
 
-![Signoff Workflow](../../../assets/cd-model/canvas-signoffs.drawio.png){width=900}
+![Signoff Workflow](../../../assets/cd-model/canvas-signoffs.drawio.png)
 
 ### Stage 3: Peer Review (First-Level)
 

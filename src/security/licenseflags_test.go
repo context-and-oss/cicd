@@ -109,3 +109,11 @@ func hasFlag(args []string, flag string) bool {
 	}
 	return false
 }
+
+func TestSBOMLicenceFlags(t *testing.T) {
+	args := trivySbomLicenseArgs("app.json")
+	if args[1] != "sbom" || args[len(args)-1] != "app.json" || !hasFlagValue(args, "--scanners", "license") ||
+		!hasFlagValue(args, "--output", trivyLicensePath) || hasFlag(args, "--license-confidence-level") || hasFlag(args, "--license-full") {
+		t.Fatalf("unsupported SBOM licence arguments %q", args)
+	}
+}

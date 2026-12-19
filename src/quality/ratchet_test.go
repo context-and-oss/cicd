@@ -94,15 +94,14 @@ func TestRatchet_truthTable(t *testing.T) {
 			wantWarn:    1,
 		},
 		{
-			name: "missing coverage output skips fail-open",
+			name: "lost coverage fails",
 			in: ratchetInput{
 				Baseline:     map[string]float64{"node": 99.0},
 				HaveCoverage: false, HaveBaseline: true,
 				CoveragePath: "/tmp/cov/coverage-summary.json",
 				Tolerance:    1.0,
 			},
-			wantVerdict: ratchetSkipNoCoverage,
-			wantWarn:    1,
+			wantVerdict: ratchetFail, wantErrors: 1,
 		},
 		{
 			name: "both inputs missing skips on coverage first",
@@ -114,24 +113,24 @@ func TestRatchet_truthTable(t *testing.T) {
 			wantWarn:    1,
 		},
 		{
-			name: "language only in measured map gets no verdict",
+			name: "no shared language fails",
 			in: ratchetInput{
 				Measured:     map[string]float64{"node": 10.0},
 				Baseline:     map[string]float64{"python": 99.0},
 				HaveCoverage: true, HaveBaseline: true,
 				Tolerance: 1.0,
 			},
-			wantVerdict: ratchetPass, // vacuously satisfied — never invented
+			wantVerdict: ratchetFail, wantErrors: 1,
 		},
 		{
-			name: "language only in baseline map gets no verdict",
+			name: "a missing previously measured language fails",
 			in: ratchetInput{
 				Measured:     map[string]float64{"node": 99.0},
 				Baseline:     map[string]float64{"node": 99.0, "go": 99.9},
 				HaveCoverage: true, HaveBaseline: true,
 				Tolerance: 1.0,
 			},
-			wantVerdict: ratchetPass,
+			wantVerdict: ratchetFail, wantErrors: 1,
 		},
 		{
 			name: "one common language failing fails the whole verdict",
@@ -176,7 +175,7 @@ func TestRatchet_truthTable(t *testing.T) {
 // Skips are warnings, never errors — fail-open by design (ADR-003).
 func TestRatchet_skipsAreNeverErrors(t *testing.T) {
 	for _, in := range []ratchetInput{
-		{HaveCoverage: false, HaveBaseline: true, Baseline: map[string]float64{"node": 99}},
+		{HaveCoverage: false, HaveBaseline: true, WarnMode: true, Baseline: map[string]float64{"node": 99}},
 		{HaveCoverage: true, HaveBaseline: false, Measured: map[string]float64{"node": 1}},
 	} {
 		got := applyRatchet(in)
@@ -189,13 +188,13 @@ func TestRatchet_skipsAreNeverErrors(t *testing.T) {
 	}
 }
 
-func TestRatchet_noCoverageWarningNamesExpectedPath(t *testing.T) {
+func TestRatchet_noCoverageErrorNamesExpectedPath(t *testing.T) {
 	got := applyRatchet(ratchetInput{
 		HaveCoverage: false, HaveBaseline: true,
 		Baseline:     map[string]float64{"node": 99.0},
 		CoveragePath: "/tmp/cov/coverage-summary.json",
 	})
-	if len(got.Warnings) != 1 || !strings.Contains(got.Warnings[0], "/tmp/cov/coverage-summary.json") {
+	if len(got.Errors) != 1 || !strings.Contains(got.Errors[0], "/tmp/cov/coverage-summary.json") {
 		t.Errorf("warning must name the expected coverage path, got %v", got.Warnings)
 	}
 }

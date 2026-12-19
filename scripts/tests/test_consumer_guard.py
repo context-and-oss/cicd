@@ -72,6 +72,14 @@ class RunVerification(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(guard.CheckError):
                 self.inspect({**successful_run(), field: value}, jobs())
 
+    def test_json_booleans_cannot_identify_an_attempt_or_count_jobs(self):
+        for attempt in (True, 1.0):
+            with self.subTest(attempt=attempt), self.assertRaises(guard.CheckError):
+                self.inspect(dict(successful_run(), run_attempt=attempt), jobs())
+        with patch.object(guard, "api", side_effect=[successful_run(), {
+                "total_count": True, "jobs": jobs()["jobs"][1:2]}]), self.assertRaises(guard.CheckError):
+            guard.inspect_run("example-org/example-three", 13, SHA, ["blue"], "main")
+
     def test_failed_cancelled_and_skipped_runs_and_jobs(self):
         for conclusion in ["failure", "cancelled", "skipped", "timed_out", "neutral", None]:
             with self.subTest(conclusion=conclusion):
@@ -177,6 +185,33 @@ class Policy(unittest.TestCase):
             self.assertEqual(self.invoke("", CANDIDATE="main")[0], 1)
             api.assert_not_called()
 
+    def test_ambiguous_inventory_cannot_choose_the_last_target(self):
+        # Both values would parse as a valid inventory on their own.
+        raw = json.dumps(TARGETS).replace('"repo": "example-one"', '"repo": "other", "repo": "example-one"')
+        with patch.object(guard, "api") as api:
+            for mode, expected in (("advisory", 0), ("required", 1)):
+                status, log, summary = self.invoke(mode, TARGETS=raw)
+                self.assertEqual(status, expected)
+                self.assertIn("invalid inventory", summary)
+                self.assertNotIn("example-one", log + summary)
+            api.assert_not_called()
+
+    def test_invalid_candidate_blocks_even_in_advisory_mode(self):
+        with patch.object(guard, "api") as api:
+            for candidate in ("0" * 40, "a" * 39, "A" * 40, "main"):
+                with self.subTest(candidate=candidate):
+                    self.assertEqual(self.invoke("advisory", CANDIDATE=candidate)[0], 1)
+            api.assert_not_called()
+
+    def test_conflicting_dispatch_ids_never_choose_a_run(self):
+        response = subprocess.CompletedProcess([], 0, '{"workflow_run_id":11,"workflow_run_id":12}')
+        with patch.object(subprocess, "run", return_value=response) as request:
+            status, log, summary = self.invoke("required")
+        self.assertEqual(status, 1)
+        self.assertEqual(request.call_count, len(TARGETS))
+        self.assertEqual(summary.count("GitHub request failed"), len(TARGETS))
+        self.assertNotIn("workflow_run_id", log + summary)
+
     def test_api_diagnostics_stay_out_of_public_logs_and_summary(self):
         with patch.object(subprocess, "run", side_effect=[
                 subprocess.CalledProcessError(1, ["gh", "example-one"], stderr="sensitive"),
@@ -216,6 +251,7 @@ class ReleaseWiring(unittest.TestCase):
                 self.assertEqual(check["uses"], "./.github/actions/consumer-guard")
                 self.assertEqual(check["with"]["mode"], "${{ vars.CICD_CONSUMER_GUARD }}")
                 self.assertNotIn("continue-on-error", check)
+                self.assertNotIn("check-release-candidate.py", path.read_text())
                 self.assertEqual(check["if"], tag["if"])
                 self.assertEqual(tag["if"], steps[names.index("Create GitHub release")]["if"])
                 self.assertEqual(tag["env"]["CANDIDATE"], "${{ steps.consumers.outputs.candidate }}")

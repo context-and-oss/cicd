@@ -11,7 +11,7 @@ This article explains the two primary patterns - monorepo and polyrepo - and pro
 
 ## Monorepo Pattern
 
-![Monorepo Structure](../../../assets/repository/single.drawio.png){width=800}
+![Monorepo Structure](../../../assets/repository/single.drawio.png)
 
 A single repository containing more than one [deployable module](deployable-modules.md).
 
@@ -75,7 +75,7 @@ monorepo/
 
 ## Polyrepo Pattern
 
-![Polyrepo Structure](../../../assets/repository/poly.drawio.png){width=400}
+![Polyrepo Structure](../../../assets/repository/poly.drawio.png)
 
 One repository per deployable module.
 
@@ -140,7 +140,7 @@ shared-models-repo/
 
 ## Repository Types
 
-![Repository Types](../../../assets/repository/types.drawio.png){width=800}
+![Repository Types](../../../assets/repository/types.drawio.png)
 
 **Poly-repository**: One deployable module. Repository boundary = module boundary.
 
@@ -163,7 +163,7 @@ The following diagram illustrates the relationship between trunk repositories an
 The GitOps repository maintains its own independent history that reflects the cluster state,
 while being triggered from the main trunk pipeline.
 
-![Adjacent Repository Pattern](../../../assets/repository/adjacent.drawio.png){width=800}
+![Adjacent Repository Pattern](../../../assets/repository/adjacent.drawio.png)
 
 It cannot easily be integrated into a trunk, nor should it be:
 
@@ -216,7 +216,7 @@ flowchart LR
 
 ## Anti-Pattern: Technical Boundary Split
 
-![Repository Anti-Pattern](../../../assets/repository/bad.drawio.png){width=400}
+![Repository Anti-Pattern](../../../assets/repository/bad.drawio.png)
 
 Splitting repositories by technical boundary (frontend/, backend/, scripts/, infrastructure/),
 rather than deployable module boundary, creates dependency chaos.

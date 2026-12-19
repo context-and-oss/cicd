@@ -10,7 +10,9 @@ consumer-facing recipes.
 ## Prerequisites
 
 - Go 1.26.2 (`go.work` and every `src/*/go.mod` pin it)
-- Python 3 — the Python tooling imports only the standard library
+- Python 3 with PyYAML for `make test-scripts`. Verify with
+  `python3 -c 'import yaml'`. If needed, install `PyYAML` in your development
+  environment. The standalone surface check uses the standard library.
 - Node.js 18 or later for the risk proxy's loopback tests in the script/unit suites
 - Git and jq for repository and evidence helpers; GitHub CLI (`gh`) for release checks
 - The Dagger CLI at the version `DAGGER_VERSION` names in `.github/workflows/ci.yml`
@@ -140,8 +142,9 @@ CI passes on main
   └─> gate             confirm CI conclusion == success
         └─> next-version     git-cliff derives the next semver from commits since last tag
               └─> validate-modules    every Dagger module must load cleanly
-                    └─> tag-and-release    deliver pins by PR, or tag pins already at target
-                          └─> after pins PR merges: CI and CD run again before tagging
+                    └─> tag-and-release    deliver changed pins by PR and wait for CI and CD to run again
+                          └─> once pins match main, run the consumer guard
+                                └─> recheck the local and remote tips, then tag the inspected SHA
 ```
 
 ### Commit format
@@ -220,7 +223,15 @@ of the newer history.
    Unknown modes block publication. After a failure, fix the cause and rerun
    the release against the current tip. Each attempt requests fresh runs.
 
-See [the release guard design](specs/check-consumers-before-tagging.md).
+The guard verifies the dispatched runs and their four exercise jobs across
+three repositories. Each exercise owns its assertions about the module it
+actually loaded, test execution, coverage and packaged output. A matching
+run title alone cannot verify the module revision.
+
+For a separate [offline rehearsal](scripts/README.md#rehearse-a-candidate-offline),
+use the synthetic results described there. Those four profiles exercise
+additional workflow and artifact contracts. Neither release path reads
+their results. See [the release guard design](specs/check-consumers-before-tagging.md).
 
 ### Bootstrapping a fresh copy
 

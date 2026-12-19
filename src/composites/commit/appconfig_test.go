@@ -45,7 +45,7 @@ func TestApplicationLegsCannotSilentlyLoseWork(t *testing.T) {
 		t.Fatal("plugin was allowed to lose its tests")
 	}
 	if _, err := parseAppLegs(appLint, "sbom"); err == nil {
-		t.Fatal("application SBOM legs are deferred, not an accepted input")
+		t.Fatal("custom SBOM legs must not override project inventory")
 	}
 }
 

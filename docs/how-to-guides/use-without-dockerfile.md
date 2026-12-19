@@ -44,90 +44,10 @@ stage; it belongs to the pre-commit loop, where a missing rationale can still be
 written. See the amendment in
 [ADR-005](../decisions/ADR-005-commit-stage-code-and-artifact.md).)
 
-## Coming from `commit-archive.yml`
-
-Before `v1.7.0` the archive shape had its own reusable workflow,
-`commit-archive.yml`, and its own composite entry point, `RunArchive`. The
-ADR-005 cutover removed both: one `commit.yml` and one
-`commit run` serve every shape.
-
-<!-- The legacy pin and verb are named in prose, not written as a complete
-     `...yml@vX.Y.Z` / `-m ...@vX.Y.Z call <cmd>` reference. Both forms are
-     scanned by check-repo-surface.py (pin coherence, documented-command
-     resolution), which cannot tell a documented legacy from a live one and
-     would fail this page. Do not "restore" the literal syntax. -->
-
-**Historical pins are scoped to the original repository.** There, tags of
-`v1.6.0` or earlier retain `.github/workflows/commit-archive.yml` and the
-same-tag composite's `RunArchive` entry point. Removing them from `main` did
-not change those tagged files. This explains the original repository's migration
-path; it does not promise that an independent fresh import has those tags or
-workflows. Verify the referenced repository before relying on a legacy pin.
-
-What the pin does cost is everything released since:
-the source gate, `test-legs` and the toolchain-resolution warnings documented
-on this page all postdate `v1.6.0`.
-
-### GitHub Actions: the input mapping
-
-Every `commit-archive.yml` input exists in `commit.yml` under the same name, so
-the migration is the changed path plus one added line:
-
-```yaml
-jobs:
-  commit: # was: commit-archive
-    uses: context-and-oss/cicd/.github/workflows/commit.yml@v6.5.3
-    with:
-      artifact: archive # the added line
-      build-cmd: "npm ci && npm run build" # unchanged
-      output-path: dist # unchanged
-      # unchanged and still optional: toolchain-image, fail-on
-    # Add only explicitly needed optional secrets by name.
-```
-
-The workflow `name:` and the job id are yours to keep or change — but a branch
-ruleset naming the required check, or a notification filtering on the job name,
-has to move in the same change or it stops matching anything.
-
-### Azure DevOps: bump the pin and the verb together
-
-The Azure DevOps templates were unified in a separate change, and their
-failure mode is the opposite way round. You copied `commit-archive.yml` into
-your own repo, so the file itself is yours and nothing removed it — but its
-`dagger` step invokes the `run-archive` verb against the
-`src/composites/commit` module at a `v1.6.x` pin, and `RunArchive` does not
-exist at `v2.0.1`.
-
-Bumping that pin without changing the verb is the one action here that breaks a
-working pipeline. Change both at once:
-
-| In your copied template | Was (`v1.6.x`) | Now (`v2.0.1`) |
-|---|---|---|
-| module pin | `...commit` at `v1.6.x` | `...commit` at `v2.0.1` |
-| verb | `call run-archive` | `call run` |
-| shape flag | *(implied by the verb)* | `--artifact archive` |
-| `--build-cmd` / `--output-path` | unchanged | unchanged |
-
-Or re-copy `templates/azure-devops/commit.yml` (or the `shared/` variant) and
-set `ARTIFACT: "archive"` as described under
-[Azure DevOps](#azure-devops) below.
-
-### What changes in the run
-
-The artifact tail is the same code: `build build-archive` followed by
-`security scan-archive`, exactly as `RunArchive` called them. What precedes it
-is new — the source gate (quality, SAST, secrets, dependency-vuln, risk) runs
-for every shape, and `RunArchive` ran none of it.
-
-Coverage is the one thing that needs a deliberate line, and it is a gain rather
-than a regression: `commit-archive.yml` had no `test-cmd` input and passed no
-test flags to the composite, so it produced no coverage and migrating cannot
-take any away. Getting coverage at the commit stage is opt-in, and `test-cmd`
-alone does not name a report. `commit.yml` supports `test-cmd` plus
-`coverage-path`, or `test-legs` where each leg names `coveragePath`. Measurement
-is separate from enforcement: set `coverage-gate: gate` to opt into the commit
-workflow's baseline fetch and ratchet (empty by default). See
-[A polyglot repository](#a-polyglot-repository-one-leg-per-language) below.
+For a legacy archive caller, see [migrating from the old workflow](#coming-from-commit-archiveyml).
+The GitHub job excerpts below assume the triggers and permissions in the
+[precommit](../../templates/github-actions/precommit.yml) or
+[commit](../../templates/github-actions/commit.yml) starter.
 
 ## The commit stage: run --artifact archive
 
@@ -140,7 +60,7 @@ directory (`combined-evidence.json`, `findings.sarif`, `sbom.cdx.json`,
 
 The standalone fixture and test-leg commands on this page are **inspection
 examples**, not CI gates. For a gate, clean the previous output, stop on export
-failure, and grade each required fresh envelope with `jq -e '.passed == true'`.
+failure, and grade each required fresh envelope with `jq -e -s 'length == 1 and .[0].passed == true'`.
 
 Try it against the bundled fixture (the planted `leaked.env` finding is
 deliberate — it exercises the artifact secrets scan):
@@ -457,11 +377,10 @@ Rules worth knowing:
 The ratchet compares measured coverage against a **baseline**: an evidence
 artifact from a successful default-branch run of the **same caller workflow**.
 Precommit selects `precommit-evidence-*`; commit selects `commit-evidence-*`.
-The shipped precommit caller excludes main pushes, so the starter pair does not
-automatically seed its PR baseline. Configure a default-branch push path in that
-same precommit caller, with the same coverage-producing inputs. Verify the seed
-artifact, the next PR's selected baseline, and a controlled regression failure
-before calling the ratchet enforced. A separate commit workflow does not seed it.
+The updated precommit starter includes default-branch pushes so each caller
+seeds its own baseline. This requires the [new workflow and module versions](../../CHANGELOG.md#unreleased).
+For rollout and the Azure equivalent, follow the
+[verification steps](use-complete-pipeline.md#coverage-baseline-and-enforcement).
 There is no file to commit to your repo — the workflow fetches the artifact
 ([ADR-003](../decisions/ADR-003-fileless-coverage-ratchet.md)).
 
@@ -473,10 +392,10 @@ input `coverage-tolerance`). The verdict lands in `combined-evidence.json` as
 | Verdict | Meaning |
 |---------|---------|
 | `pass` | At or above baseline − tolerance |
-| `fail` | Below the floor — the envelope fails in gate mode |
+| `fail` | Below the floor, missing previously measured coverage or an invalid supplied baseline in gate mode |
 | `skipped:no-baseline` | Bootstrap: no prior artifact found (first run, or expired) |
 | `skipped:no-coverage-output` | Your test command produced no coverage file at `--coverage-path` (or at any leg's `coveragePath`) |
-| `skipped:warn-mode` | A drop occurred but `coverage-gate: warn` was set |
+| `skipped:warn-mode` | An advisory comparison reported a problem |
 
 `skipped:no-coverage-output` says the number is absent, not why, and one cause
 is not yours. Where cicd runs its own auto-detected vitest leg it needs
@@ -507,7 +426,7 @@ The lifecycle in practice:
    do not disable unrelated protections to clear a ratchet.
 
 Two operational notes: GitHub artifact retention defaults to 90 days — a repo
-dormant longer re-bootstraps silently on its next PR (the warning tells you).
+without a retained baseline starts again on its next PR (the warning tells you).
 And module warnings (ratchet skips, partial configuration) only appear in CI
 logs when dagger runs with `--progress=plain`; the shipped workflows already
 do this.
@@ -578,7 +497,7 @@ manifests/lockfiles, not a complete inventory of arbitrary output bytes. Commit
 lockfiles where supported. Lockfile-free .NET can restore a dependency graph in a
 pinned SDK; that restore requires working package access. Inspect inventory warnings
 and examined counts instead of assuming an empty inventory is complete.
-Application mode currently defers SBOM and dependency assessment.
+For application inventories, see the [supported project roots and scope](../reference/commit-monorepo.md#dependencies-and-coverage).
 
 ## What stays yours
 
@@ -588,3 +507,83 @@ build command and never deploys — importing
 the solution to Dataverse or pushing the zip to Azure remains your repo's
 workflow ([ADR-002](../decisions/ADR-002-witnessed-test-execution.md)
 covers the ownership split).
+
+## Coming from `commit-archive.yml`
+
+Before `v1.7.0` the archive shape had its own reusable workflow,
+`commit-archive.yml`, and its own composite entry point, `RunArchive`. The
+ADR-005 cutover removed both: one `commit.yml` and one
+`commit run` serve every shape.
+
+<!-- The legacy pin and verb are named in prose, not written as a complete
+     `...yml@vX.Y.Z` / `-m ...@vX.Y.Z call <cmd>` reference. Both forms are
+     scanned by check-repo-surface.py (pin coherence, documented-command
+     resolution), which cannot tell a documented legacy from a live one and
+     would fail this page. Do not "restore" the literal syntax. -->
+
+**Historical pins are scoped to the original repository.** There, tags of
+`v1.6.0` or earlier retain `.github/workflows/commit-archive.yml` and the
+same-tag composite's `RunArchive` entry point. Removing them from `main` did
+not change those tagged files. This explains the original repository's migration
+path; it does not promise that an independent fresh import has those tags or
+workflows. Verify the referenced repository before relying on a legacy pin.
+
+What the pin does cost is everything released since:
+the source gate, `test-legs` and the toolchain-resolution warnings documented
+on this page all postdate `v1.6.0`.
+
+### GitHub Actions: the input mapping
+
+Every `commit-archive.yml` input exists in `commit.yml` under the same name, so
+the migration is the changed path plus one added line:
+
+```yaml
+jobs:
+  commit: # was: commit-archive
+    uses: context-and-oss/cicd/.github/workflows/commit.yml@v6.5.3
+    with:
+      artifact: archive # the added line
+      build-cmd: "npm ci && npm run build" # unchanged
+      output-path: dist # unchanged
+      # unchanged and still optional: toolchain-image, fail-on
+    # Add only explicitly needed optional secrets by name.
+```
+
+The workflow `name:` and the job id are yours to keep or change — but a branch
+ruleset naming the required check, or a notification filtering on the job name,
+has to move in the same change or it stops matching anything.
+
+### Azure DevOps: bump the pin and the verb together
+
+The Azure DevOps templates were unified in a separate change, and their
+failure mode is the opposite way round. You copied `commit-archive.yml` into
+your own repo, so the file itself is yours and nothing removed it — but its
+`dagger` step invokes the `run-archive` verb against the
+`src/composites/commit` module at a `v1.6.x` pin, and `RunArchive` does not
+exist at `v2.0.1`.
+
+Bumping that pin without changing the verb is the one action here that breaks a
+working pipeline. Change both at once:
+
+| In your copied template | Was (`v1.6.x`) | Now (`v2.0.1`) |
+|---|---|---|
+| module pin | `...commit` at `v1.6.x` | `...commit` at `v2.0.1` |
+| verb | `call run-archive` | `call run` |
+| shape flag | *(implied by the verb)* | `--artifact archive` |
+| `--build-cmd` / `--output-path` | unchanged | unchanged |
+
+Or re-copy `templates/azure-devops/commit.yml` (or the `shared/` variant) and
+set `ARTIFACT: "archive"` as described under
+[Azure DevOps](#azure-devops) below.
+
+### What changes in the run
+
+The artifact tail is the same code: `build build-archive` followed by
+`security scan-archive`, exactly as `RunArchive` called them. What precedes it
+is new — the source gate (quality, SAST, secrets, dependency-vuln, risk) runs
+for every shape, and `RunArchive` ran none of it.
+
+The updated commit workflow compares native coverage automatically after a
+successful measured default-branch run. If you bring a test command, pair
+`test-cmd` with `coverage-path`, or supply `coveragePath` per leg. See
+[A polyglot repository](#a-polyglot-repository-one-leg-per-language).

@@ -1,20 +1,18 @@
 # Roadmap
 
-**Nothing on this page is implemented.** This is a design record for the *remaining* stages of the
-[CD Model](docs/explanation/continuous-delivery/cd-model/stages.md), and for the feedback loops
-that run between stages: every module, composite,
-function signature and evidence field below is a decision captured ahead of implementation so the
-work can proceed without re-interviewing. Names and signatures here are proposals and will change
-when the code is written. TBD items are explicitly marked, and no phase has a delivery date.
+This page records proposals for the remaining stages of the
+[delivery model](docs/explanation/continuous-delivery/cd-model/stages.md)
+and for feedback between stages. Names and signatures can change. No phase
+has a delivery date.
 
-For what is **implemented today** — the Stage 2 source gate, the commit
-composite's `container|archive|none` artifact tail, and independent running-app
-DAST — see the [module map](README.md#module-reference) and
-[implementation reference](docs/reference/index.md). The [changelog](CHANGELOG.md)
-separates the clean bootstrap from still-unverified publication/release behaviour. Do not pin, call, or wire anything named on this page: none of
-it exists at any tag.
+**Available today** are the Stage 2 source gate, the commit composite with
+`container`, `archive` and `none` artifact paths, and independent running-app
+DAST. The proposed Stage 6 orchestration below is separate from the
+[existing DAST composite](docs/reference/dast.md).
 
-Phase 1 (Stages 2 and 4) is delivered and is not described here.
+Use the [module map](README.md#module-reference) for callable entry points
+and the [changelog](CHANGELOG.md) for upgrade notes. Treat the interfaces
+below as design sketches.
 
 ---
 

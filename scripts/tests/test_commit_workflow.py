@@ -45,4 +45,6 @@ class CommitWorkflow(unittest.TestCase):
         steps = jobs["commit"]["steps"]
         evidence = next(step for step in steps if step.get("name") == "Upload evidence")
         self.assertTrue(evidence["uses"].startswith("actions/upload-artifact@"))
-        self.assertEqual(evidence["if"], "always()")
+        # A tripped verdict still uploads. An incomplete export has no bundle.
+        self.assertEqual(evidence["if"], "always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''")
+        self.assertIn("steps.execute.outputs.evidence-path", evidence["with"]["path"])

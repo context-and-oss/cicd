@@ -109,6 +109,7 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/scripts/ci/dagger-develop.sh" src/composites/precommit
 
       - name: Run precommit composite (in-tree)
+        id: execute
         env:
           TEAMS_WEBHOOK: ${{ secrets.TEAMS_WEBHOOK }}
           COMMIT_SHA: ${{ github.sha }}
@@ -175,6 +176,8 @@ jobs:
           # only on such a run, and only when it differs from what was scanned.
           if [ -n "${PR_HEAD_SHA:-}" ] && [ "$PR_HEAD_SHA" != "$COMMIT_SHA" ]; then extra+=(--head-sha "$PR_HEAD_SHA"); fi
 
+          # Export outside the checkout. Only a completed call hands its directory to later steps.
+          evidence_dir=$(mktemp -d "$RUNNER_TEMP/cicd-audit.XXXXXX")
           dagger -m ./src/composites/precommit call run \
             --src . \
             --include go \
@@ -188,11 +191,12 @@ jobs:
             --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT" \
             "${extra[@]}" \
-            export --path ./audit-evidence
+            export --path "$evidence_dir" || exit 1
+          echo "evidence-path=$evidence_dir" >> "$GITHUB_OUTPUT"
 
       - name: Probe Code Scanning availability
         id: code-scanning
-        if: always()
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -221,7 +225,7 @@ jobs:
         if: always() && steps.code-scanning.outputs.enabled == 'true'
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
-          sarif_file: ./audit-evidence/findings.sarif
+          sarif_file: ${{ steps.execute.outputs.evidence-path }}/findings.sarif
           category: cicd-precommit-dogfood
 
       # The run's findings by concern, as an artifact of their own:
@@ -238,9 +242,9 @@ jobs:
       # attempt. Uploaded before the report is published, so the report can
       # name it only when it exists.
       - name: Stage findings by concern
-        if: always()
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         env:
-          EVIDENCE_DIR: ./audit-evidence
+          EVIDENCE_DIR: ${{ steps.execute.outputs.evidence-path }}
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/cicd-concerns"
@@ -251,7 +255,7 @@ jobs:
 
       - name: Upload findings by concern
         id: upload-concerns
-        if: always()
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: precommit-dogfood-concerns
@@ -268,16 +272,24 @@ jobs:
         if: always() && steps.upload-concerns.outputs.artifact-id != ''
         env:
           CONCERNS_ARTIFACT: precommit-dogfood-concerns
-          REPORT: ./audit-evidence/comment.md
+          REPORT: ${{ steps.execute.outputs.evidence-path }}/comment.md
         run: |
           set -euo pipefail
           [ -f "$REPORT" ] || exit 0
-          printf '\n**Findings by concern:** artifact `%s` in this run: `concerns/index.json` and one JSON file per concern. `gh run download %s -R %s -n %s`\n' \
+          printf "\n**Findings by concern:** artifact \`%s\` in this run: \`concerns/index.json\` and one JSON file per concern. \`gh run download %s -R %s -n %s\`\n" \
             "$CONCERNS_ARTIFACT" "$GITHUB_RUN_ID" "$GITHUB_REPOSITORY" "$CONCERNS_ARTIFACT" >> "$REPORT"
 
       - name: Publish job summary
         if: always()
-        run: cat ./audit-evidence/comment.md >> "$GITHUB_STEP_SUMMARY"
+        env:
+          EXECUTION: ${{ steps.execute.outcome }}
+          EVIDENCE_PATH: ${{ steps.execute.outputs.evidence-path }}
+        run: |
+          if [[ "$EXECUTION" == success && -n "$EVIDENCE_PATH" && -s "$EVIDENCE_PATH/comment.md" ]]; then
+            cat "$EVIDENCE_PATH/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No precommit evidence report was generated. See the evidence export step for details." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # One comment per pipeline, updated in place. `gh pr comment` appends
       # unconditionally, so every push left another verdict on the thread and a
@@ -294,14 +306,15 @@ jobs:
       # PAT matches nothing and falls back to appending — visible noise, never a
       # hijacked report.
       - name: Post PR comment
-        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
+          REPORT: ${{ steps.execute.outputs.evidence-path }}/comment.md
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          body=./audit-evidence/comment.md
+          body="$REPORT"
           marker="$(head -n 1 "$body")"
           id=""
           case "$marker" in
@@ -330,11 +343,12 @@ jobs:
           fi
 
       - name: Upload evidence
-        if: always()
+        id: upload
+        if: always() && steps.execute.outcome == 'success' && steps.execute.outputs.evidence-path != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: precommit-dogfood-evidence-${{ github.sha }}
-          path: ./audit-evidence/
+          path: ${{ steps.execute.outputs.evidence-path }}/
           retention-days: 30
 
       # The precommit composite is a producer: it always emits combined-evidence.json
@@ -348,31 +362,38 @@ jobs:
       # diagnostics.
       - name: Gate on evidence
         if: always()
+        env:
+          EXECUTION: ${{ steps.execute.outcome }}
+          EVIDENCE_PATH: ${{ steps.execute.outputs.evidence-path }}
         run: |
           set -euo pipefail
-          if [ ! -f ./audit-evidence/combined-evidence.json ]; then
-            echo "::error::combined-evidence.json missing — composite step failed before producing evidence"
+          if [[ "$EXECUTION" != success || -z "$EVIDENCE_PATH" ]]; then
+            echo "::error::Composite did not finish. No current evidence to grade."
             exit 1
           fi
-          passed=$(jq -r '.passed' ./audit-evidence/combined-evidence.json)
+          evidence="$EVIDENCE_PATH/combined-evidence.json"
+          passed=$(jq -sr '
+            if length == 1 and (.[0].passed | type == "boolean") then .[0].passed
+            else error("expected one JSON object with a boolean passed field") end
+          ' "$evidence")
           if [ "$passed" != "true" ]; then
-            total=$(jq '(.findings // []) | length' ./audit-evidence/combined-evidence.json)
+            total=$(jq '(.findings // []) | length' "$evidence")
             if [ "$total" -gt 0 ]; then
               echo "::group::Findings ($total)"
               jq -r '(.findings // [])[:25][] | "[" + (.severity // "?") + "] " + (.tool // "") + (if (.rule // "") != "" then "/" + .rule else "" end) + ": " + (.message // "") + (if (.artifactPath // "") != "" then " (" + .artifactPath + ")" else "" end)' \
-                ./audit-evidence/combined-evidence.json \
+                "$evidence" \
                 | while IFS= read -r line; do echo "::error::$line"; done
               if [ "$total" -gt 25 ]; then
                 echo "::error::… +$((total - 25)) more — see the evidence artifact (combined-evidence.json)"
               fi
               echo "::endgroup::"
             fi
-            errcount=$(jq '(.errors // []) | length' ./audit-evidence/combined-evidence.json)
+            errcount=$(jq '(.errors // []) | length' "$evidence")
             if [ "$errcount" -gt 0 ]; then
               # A step that could not run leaves no finding — only an errors[]
               # entry. Print them or a non-run gate trip is unexplainable.
               echo "::group::Errors ($errcount)"
-              jq -r '(.errors // [])[]' ./audit-evidence/combined-evidence.json \
+              jq -r '(.errors // [])[]' "$evidence" \
                 | while IFS= read -r line; do echo "::error::$line"; done
               echo "::endgroup::"
             fi

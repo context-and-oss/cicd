@@ -25,7 +25,7 @@ Inspection only, not a CI gate. Set `SHA` and `REPO_URL`, and supply a source
 root with a Dockerfile. The return is a slice of **both** SBOM and image-security
 evidence files. A caller-owned Dagger pipeline must aggregate both, clean stale
 output, fail on export failure and enforce the fresh combined verdict with
-`jq -e '.passed == true'`; the commit recipe linked above includes those steps.
+`jq -e -s 'length == 1 and .[0].passed == true'`; the commit recipe linked above includes those steps.
 A pass does not imply full scope or clean results: keep warnings, non-runs,
 suppressions and examined metadata.
 

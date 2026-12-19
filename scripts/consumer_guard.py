@@ -8,6 +8,11 @@ import sys
 import time
 from pathlib import Path
 
+if __package__:
+    from ._candidate import unique_object, valid_sha
+else:
+    from _candidate import unique_object, valid_sha
+
 
 WORKFLOW = "release-check.yml"
 # Only these public scenario labels ever appear in the release log.
@@ -21,7 +26,7 @@ class CheckError(Exception):
 
 def parse_targets(raw):
     try:
-        targets = json.loads(raw)
+        targets = json.loads(raw, object_pairs_hook=unique_object)
     except ValueError:
         raise CheckError("invalid inventory") from None
     if not isinstance(targets, dict) or targets.keys() != SCENARIOS.keys():
@@ -51,7 +56,7 @@ def api(path, body=None):
     try:
         result = subprocess.run(cmd, input=json.dumps(body) if body else None, text=True,
                                 capture_output=True, check=True, timeout=30)
-        data = json.loads(result.stdout)
+        data = json.loads(result.stdout, object_pairs_hook=unique_object)
     except (OSError, ValueError, subprocess.SubprocessError):
         raise CheckError("GitHub request failed") from None
     if not isinstance(data, dict):
@@ -79,7 +84,8 @@ def inspect_run(repo, run_id, candidate, cases, ref):
                 "head_branch": ref, "path": f".github/workflows/{WORKFLOW}",
                 "display_title": f"Exercise cicd {candidate}"}
     source = run.get("repository")
-    if (any(run.get(key) != value for key, value in expected.items())
+    if (type(run.get("id")) is not int or type(run.get("run_attempt")) is not int
+            or any(run.get(key) != value for key, value in expected.items())
             or not isinstance(source, dict) or source.get("private") is not True
             or source.get("full_name") != repo):
         raise CheckError("unexpected run identity")
@@ -90,7 +96,7 @@ def inspect_run(repo, run_id, candidate, cases, ref):
     # exercise jobs from the dispatched attempt, including both monorepo cells.
     data = api(f"{path}/attempts/1/jobs?per_page=100")
     jobs = data.get("jobs")
-    if not isinstance(jobs, list) or data.get("total_count") != len(jobs):
+    if not isinstance(jobs, list) or type(data.get("total_count")) is not int or data["total_count"] != len(jobs):
         raise CheckError("incomplete job list")
     remaining = {f"exercise ({case})" for case in cases}
     for job in jobs:
@@ -156,7 +162,7 @@ def prepare():
 def main():
     mode = os.environ.get("MODE") or "advisory"
     candidate = os.environ.get("CANDIDATE", "")
-    if mode not in {"advisory", "required"} or not re.fullmatch("[0-9a-f]{40}", candidate):
+    if mode not in {"advisory", "required"} or not valid_sha(candidate):
         print("::error::Invalid consumer guard mode or candidate SHA")
         return 1
     try:

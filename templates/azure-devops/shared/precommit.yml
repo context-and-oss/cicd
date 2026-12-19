@@ -23,16 +23,14 @@
 # Produces:
 #   - Build Summary page renders the findings markdown
 #   - PR comment with severity counts (on PR builds)
-#   - Pipeline artifact: audit-evidence (combined-evidence.json, findings.sarif,
+#   - Pipeline artifact: precommit-evidence-<sha> (combined-evidence.json, findings.sarif,
 #     sbom.cdx.json, comment.md)
 #   - Pipeline artifact: precommit-concerns-<job attempt> (concerns/index.json and one
 #     JSON file per concern, each with that concern's findings and the run)
 #
 # ─── This pipeline reads the verdict ─────────────────────────────
-# On reused agents, clear prior audit outputs before execution and ensure every
-# export failure stops execution before relying on freshness. The current run
-# step does not explicitly clean its export destination. Required branch-policy
-# enforcement must be configured and verified separately.
+# Each export gets a fresh directory outside the checkout. Configure and verify
+# required branch policy separately.
 # The composite is a producer: it exits 0 on a tripped gate exactly as on a
 # clean run, and the verdict is `passed` inside combined-evidence.json. The
 # "Gate on the evidence verdict" step below reads it and fails the build on
@@ -43,16 +41,7 @@
 # Optional: install the "SARIF SAST Scans Tab" extension from the Marketplace
 # to render findings.sarif natively in the build summary.
 #
-# TODO(ADR-003): the coverage-ratchet baseline fetch (previous default-branch
-# evidence artifact) is GitHub Actions-only for now. The Dagger flags
-# (--test-cmd or --test-legs, --coverage-path, --baseline, --tolerance,
-# --coverage-gate) work here too, but ADO has no baseline-fetch step yet —
-# without --baseline the ratchet stays in fail-open bootstrap mode.
-# --test-legs takes a JSON array of legs (label, language, cmd, coveragePath),
-# one per language: --test-cmd runs one command in one container, and on a
-# polyglot repo the container comes from a fixed language order rather than
-# from anything about the repo.
-# See docs/decisions/ADR-003-fileless-coverage-ratchet.md.
+# Include default-branch pushes to seed the same pipeline's coverage baseline.
 # ============================================================
 
 pool:
@@ -60,10 +49,22 @@ pool:
 
 variables:
   DAGGER_VERSION: "0.20.8"
+  COVERAGE_BRANCH: "refs/heads/main"
+  COVERAGE_GATE: "gate"  # gate, warn or an empty string to disable lookup
+  COVERAGE_TOLERANCE: "1.0"
   # Total independent Node projects, separate from check concurrency.
   NODE_PROJECT_LIMIT: "4"
   # Source check groups and declared test legs in flight, integer 1–4; default stays sequential.
   PARALLELISM: "1"
+  # Optional shared install/restore+compile; requires explicit TOOLCHAIN_IMAGE.
+  PREPARE_CMD: ""
+  PREPARE_LANGUAGE: ""
+  PREPARE_TEST_LABEL: ""
+  # One witnessed command, or a JSON array of labelled test legs (not both).
+  TEST_CMD: ""
+  TEST_LEGS: ""
+  COVERAGE_PATH: ""
+  TOOLCHAIN_IMAGE: ""
   # Licence policy (Trivy licence classification). Leave every one empty to
   # keep cicd's defaults: gate mode "warn", the permissive/notice/unencumbered
   # allowlist, and no exclusions.
@@ -226,6 +227,48 @@ steps:
       VERSION: $(DAGGER_VERSION)
       DAGGER_INSTALL_DIR: $(Agent.TempDirectory)/dagger-cli
 
+  # Use an earlier successful build of this same definition and branch.
+  - bash: |
+      set -euo pipefail
+      url="${SYSTEM_COLLECTIONURI}${SYSTEM_TEAMPROJECTID}/_apis/build/builds"
+      builds=$(curl --fail --silent --show-error --get "$url" \
+        -H "Authorization: Bearer $SYSTEM_ACCESSTOKEN" \
+        --data-urlencode "definitions=$SYSTEM_DEFINITIONID" \
+        --data-urlencode "branchName=$COVERAGE_BRANCH" \
+        --data-urlencode 'statusFilter=completed' --data-urlencode 'resultFilter=succeeded' \
+        --data-urlencode 'queryOrder=queueTimeDescending' --data-urlencode '$top=30' \
+        --data-urlencode 'api-version=7.1')
+      selected=$(jq -er --argjson current "$BUILD_BUILDID" '
+        [.value[] | select(.id < $current and .reason != "pullRequest")] |
+        if length == 0 then "seed" else max_by(.id) | "\(.id) \(.sourceVersion)" end' <<< "$builds")
+      if [[ "$selected" == seed ]]; then
+        echo "##vso[task.logissue type=warning]First coverage run on this branch. No successful baseline yet."
+      else
+        read -r id sha <<< "$selected"
+        [[ "$id" =~ ^[0-9]+$ && "$sha" =~ ^[0-9a-fA-F]{40,64}$ ]] || exit 1
+        dir=$(mktemp -d "$AGENT_TEMPDIRECTORY/coverage.XXXXXX")
+        echo "##vso[task.setvariable variable=CicdBaselineDir]$dir"
+        echo "##vso[task.setvariable variable=CicdBaselineSha]$sha"
+        echo "##vso[task.setvariable variable=CicdBaselineBuild]$id"
+      fi
+    displayName: Find previous coverage build
+    condition: and(succeeded(), ne(variables['COVERAGE_GATE'], ''))
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+  - task: DownloadPipelineArtifact@2
+    displayName: Fetch coverage baseline
+    condition: and(succeeded(), ne(variables['CicdBaselineBuild'], ''))
+    inputs:
+      buildType: specific
+      project: $(System.TeamProjectId)
+      definition: $(System.DefinitionId)
+      buildVersionToDownload: specific
+      pipelineId: $(CicdBaselineBuild)
+      artifactName: precommit-evidence-$(CicdBaselineSha)
+      itemPattern: combined-evidence.json
+      targetPath: $(CicdBaselineDir)
+
   - bash: |
       # Private package feeds — pass only when actually set. Values reach this
       # script through the env: block below rather than as an ADO macro: ADO expands
@@ -234,6 +277,48 @@ steps:
       # ('$('*), which would feed a bogus URL to the dependency-vuln scan, so
       # omit the flags entirely when unset.
       extra=(--parallelism "$PARALLELISM" --node-project-limit "$NODE_PROJECT_LIMIT")
+      if [[ -n "${COVERAGE_GATE:-}" ]]; then
+        extra+=(--coverage-gate "$COVERAGE_GATE" --tolerance "$COVERAGE_TOLERANCE")
+        if [[ -n "${CICDBASELINEBUILD:-}" ]]; then
+          baseline="${CICDBASELINEDIR:?}/combined-evidence.json"
+          jq -se --arg sha "$CICDBASELINESHA" '
+            length==1 and (.[0] | .passed==true and .repo.commitSha==$sha and
+            (has("coverageByLanguage") == false or (.coverageByLanguage|type=="object")))' "$baseline" >/dev/null || exit 1
+          if jq -e '(.coverageByLanguage | length)>0' "$baseline" >/dev/null; then
+            extra+=(--baseline "$baseline")
+          else
+            echo "##vso[task.logissue type=warning]Previous build did not measure coverage."
+          fi
+        fi
+      fi
+      case "${TOOLCHAIN_IMAGE:-}" in
+        ''|'$('*) ;;
+        *) extra+=(--toolchain-image "$TOOLCHAIN_IMAGE") ;;
+      esac
+      case "${PREPARE_CMD:-}" in
+        ''|'$('*) ;;
+        *) extra+=(--prepare-cmd "$PREPARE_CMD") ;;
+      esac
+      case "${PREPARE_LANGUAGE:-}" in
+        ''|'$('*) ;;
+        *) extra+=(--prepare-language "$PREPARE_LANGUAGE") ;;
+      esac
+      case "${PREPARE_TEST_LABEL:-}" in
+        ''|'$('*) ;;
+        *) extra+=(--prepare-test-label "$PREPARE_TEST_LABEL") ;;
+      esac
+      case "${TEST_CMD:-}" in
+        ''|'$('*) ;;
+        *) extra+=(--test-cmd "$TEST_CMD") ;;
+      esac
+      case "${TEST_LEGS:-}" in
+        ''|'$('*) ;;
+        *) extra+=(--test-legs "$TEST_LEGS") ;;
+      esac
+      case "${COVERAGE_PATH:-}" in
+        ''|'$('*) ;;
+        *) extra+=(--coverage-path "$COVERAGE_PATH") ;;
+      esac
       case "${NPM_FEED_URL:-}" in
         ''|'$('*) ;;
         *) extra+=(--npm-feed-url "$NPM_FEED_URL" --npm-token env:NPM_FEED_TOKEN) ;;
@@ -372,6 +457,8 @@ steps:
         ''|'$('*|"$BUILD_SOURCEVERSION") ;;
         *) extra+=(--head-sha "$PR_HEAD_SHA") ;;
       esac
+      # Expose the directory only after a successful export, including on reused agents.
+      run_dir="$(mktemp -d "${AGENT_TEMPDIRECTORY:?}/cicd.XXXXXX")" || exit 1
       dagger -m github.com/context-and-oss/cicd/src/composites/precommit@v6.5.3 call run \
         --src . \
         --fail-on HIGH \
@@ -381,12 +468,20 @@ steps:
         --run-url "$(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)" \
         --run-id "$(Build.BuildId)" \
         "${extra[@]}" \
-        export --path ./audit-evidence
+        export --path "$run_dir/audit-evidence" || exit 1
+      echo "##vso[task.setvariable variable=CicdEvidenceDir]$run_dir/audit-evidence"
     displayName: Run precommit composite
     env:
       PR_HEAD_SHA: $(System.PullRequest.SourceCommitId)
       NODE_PROJECT_LIMIT: $(NODE_PROJECT_LIMIT)
       PARALLELISM: $(PARALLELISM)
+      TOOLCHAIN_IMAGE: $(TOOLCHAIN_IMAGE)
+      PREPARE_CMD: $(PREPARE_CMD)
+      PREPARE_LANGUAGE: $(PREPARE_LANGUAGE)
+      PREPARE_TEST_LABEL: $(PREPARE_TEST_LABEL)
+      TEST_CMD: $(TEST_CMD)
+      TEST_LEGS: $(TEST_LEGS)
+      COVERAGE_PATH: $(COVERAGE_PATH)
       REQUIRE_INTENT: $(REQUIRE_INTENT)
       INFRA_SCOPE: $(INFRA_SCOPE)
       LICENSE_GATE: $(LICENSE_GATE)
@@ -412,13 +507,15 @@ steps:
   # green, which is the exact failure this step exists to prevent.
   - bash: |
       set -uo pipefail
-      evidence=./audit-evidence/combined-evidence.json
-      if [ ! -s "$evidence" ] || ! jq . "$evidence" >/dev/null 2>&1; then
+      evidence="${CICDEVIDENCEDIR:?}/combined-evidence.json"
+      if ! passed="$(jq -sr '
+        if length == 1 and (.[0].passed | type == "boolean") then .[0].passed
+        else error("expected one JSON object with a boolean passed field") end
+      ' "$evidence")"; then
         echo "##vso[task.logissue type=error]No readable verdict at $evidence"
         echo "A gate that cannot read a verdict has not passed."
         exit 1
       fi
-      passed="$(jq -r '.passed' "$evidence")"
       if [ "$passed" != "true" ]; then
         jq -r '(.findings // [])[:25][] | "[" + (.severity // "?") + "] " + (.tool // "") + ": " + (.message // "")' "$evidence" \
           | while IFS= read -r line; do echo "##vso[task.logissue type=error]$line"; done
@@ -440,16 +537,17 @@ steps:
   # second artifact under a name the run already holds. Published before the
   # summary, which names it only when there was something to publish.
   - bash: |
+      set -euo pipefail
       rm -rf "$AGENT_TEMPDIRECTORY/cicd-concerns"
-      if [ -f ./audit-evidence/concerns/index.json ]; then
+      if [ -f "$CICDEVIDENCEDIR/concerns/index.json" ]; then
         mkdir -p "$AGENT_TEMPDIRECTORY/cicd-concerns"
-        cp -R ./audit-evidence/concerns "$AGENT_TEMPDIRECTORY/cicd-concerns/"
+        cp -R "$CICDEVIDENCEDIR/concerns" "$AGENT_TEMPDIRECTORY/cicd-concerns/"
         echo "##vso[task.setvariable variable=HaveConcerns]true"
       else
         echo "##vso[task.setvariable variable=HaveConcerns]false"
       fi
     displayName: Stage findings by concern
-    condition: always()
+    condition: and(always(), ne(variables['CicdEvidenceDir'], ''))
 
   - publish: $(Agent.TempDirectory)/cicd-concerns
     artifact: precommit-concerns-$(System.JobAttempt)
@@ -461,14 +559,14 @@ steps:
   - bash: |
       name="precommit-concerns-$SYSTEM_JOBATTEMPT"
       printf '\n**Findings by concern:** pipeline artifact `%s` in this run: `concerns/index.json` and one JSON file per concern. `az pipelines runs artifact download --run-id %s --artifact-name %s --path .`\n' \
-        "$name" "$BUILD_BUILDID" "$name" >> ./audit-evidence/comment.md
+        "$name" "$BUILD_BUILDID" "$name" >> "$CICDEVIDENCEDIR/comment.md"
     displayName: Name the findings artifact in the summary
     condition: and(always(), eq(variables['HaveConcerns'], 'true'))
 
   - bash: |
-      echo "##vso[task.uploadsummary]$(System.DefaultWorkingDirectory)/audit-evidence/comment.md"
+      echo "##vso[task.uploadsummary]$CICDEVIDENCEDIR/comment.md"
     displayName: Publish build summary
-    condition: always()
+    condition: and(always(), ne(variables['CicdEvidenceDir'], ''))
 
   - bash: |
       case "${ADO_ORG:-}" in
@@ -481,14 +579,14 @@ steps:
         echo "Skipping PR comment: System.AccessToken not exposed (enable 'Allow scripts to access the OAuth token' on the agent job)."
         exit 0
       fi
-      if [ ! -s ./audit-evidence/combined-evidence.json ]; then
+      if [ ! -s "$CICDEVIDENCEDIR/combined-evidence.json" ]; then
         echo "Skipping PR comment: combined-evidence.json missing (composite likely failed before producing evidence)."
         exit 0
       fi
       # ADO_ORG is consumer-supplied, so it arrives via env: and is quoted here
       # rather than spliced in as an ADO macro.
       dagger -m github.com/context-and-oss/cicd/src/notify@v6.5.3 call ado \
-        --summary ./audit-evidence/combined-evidence.json \
+        --summary "$CICDEVIDENCEDIR/combined-evidence.json" \
         --pipeline-name precommit \
         --org "$ADO_ORG" \
         --project "$(System.TeamProject)" \
@@ -497,12 +595,12 @@ steps:
         --token env:SYSTEM_ACCESSTOKEN \
         --run-url "$(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)"
     displayName: Post PR comment
-    condition: and(always(), eq(variables['Build.Reason'], 'PullRequest'))
+    condition: and(always(), ne(variables['CicdEvidenceDir'], ''), eq(variables['Build.Reason'], 'PullRequest'))
     env:
       ADO_ORG: $(ADO_ORG)
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
-  - publish: ./audit-evidence
+  - publish: $(CicdEvidenceDir)
     artifact: precommit-evidence-$(Build.SourceVersion)
     displayName: Upload evidence
-    condition: always()
+    condition: and(always(), ne(variables['CicdEvidenceDir'], ''))

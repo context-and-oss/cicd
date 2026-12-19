@@ -227,11 +227,11 @@ func TestBuildTestEnvelopeRatchet(t *testing.T) {
 		}
 	})
 
-	t.Run("unreadable baseline is a warning and a skipped ratchet", func(t *testing.T) {
+	t.Run("unreadable baseline fails a gated comparison", func(t *testing.T) {
 		f := oneLegFold(leg, false)
 		f.addLeg(0, measured)
 		env := buildEnv(t, f, []string{"go"}, baselineDoc{Present: true, ReadErr: errors.New("boom")}, false)
-		if !env.Passed || env.CoverageRatchet != ratchetSkipNoBaseline || !hasLine(env.Warnings, "baseline file unreadable: boom") {
+		if env.Passed || env.CoverageRatchet != ratchetFail || !hasLine(env.Errors, "baseline file unreadable: boom") {
 			t.Fatalf("passed=%v ratchet=%s warnings=%q", env.Passed, env.CoverageRatchet, env.Warnings)
 		}
 		if env.CoverageBaselineByLanguage != nil {
@@ -239,11 +239,11 @@ func TestBuildTestEnvelopeRatchet(t *testing.T) {
 		}
 	})
 
-	t.Run("unusable baseline is a warning and a skipped ratchet", func(t *testing.T) {
+	t.Run("unusable baseline fails a gated comparison", func(t *testing.T) {
 		f := oneLegFold(leg, false)
 		f.addLeg(0, measured)
 		env := buildEnv(t, f, []string{"go"}, baselineDoc{Present: true, Raw: "not json"}, false)
-		if !env.Passed || env.CoverageRatchet != ratchetSkipNoBaseline || !hasLine(env.Warnings, "baseline unusable:") {
+		if env.Passed || env.CoverageRatchet != ratchetFail || !hasLine(env.Errors, "baseline unusable:") {
 			t.Fatalf("passed=%v ratchet=%s warnings=%q", env.Passed, env.CoverageRatchet, env.Warnings)
 		}
 	})
@@ -286,5 +286,48 @@ func TestAddLegUnknownLanguageKeysCoverageAsUnknown(t *testing.T) {
 	}
 	if _, ok := f.TestCountsByLang["unknown"]; !ok {
 		t.Fatalf("counts = %v", f.TestCountsByLang)
+	}
+}
+
+func TestWitnessedRunnerWithOnlySkipsFails(t *testing.T) {
+	for _, app := range []bool{false, true} {
+		f := oneLegFold(testLeg{Label: "tests", Language: "go", Cmd: "go test"}, app)
+		f.addLeg(0, legOutcome{Ran: true, Passed: true, Counts: &TestCounts{Total: 2, Skipped: 2}})
+		env := buildEnv(t, f, []string{"go"}, baselineDoc{}, false)
+		if env.Passed || env.Sources[0].Passed || env.Outcome != OutcomeError || len(env.Errors) == 0 {
+			t.Fatalf("app=%v: %+v", app, env)
+		}
+	}
+}
+
+func TestBYOCoverageGateIsIndependentOfFindingsThreshold(t *testing.T) {
+	for _, app := range []bool{false, true} {
+		f := oneLegFold(testLeg{Label: "tests", Language: "node", Cmd: "npm test"}, app)
+		f.addLeg(0, legOutcome{Ran: true, Passed: true, Coverage: &nodeCoverage{Percent: 60, Lines: 100}})
+		env, err := buildTestEnvelope(f, []string{"node"}, baselineDoc{Present: true, Raw: `{"coverageByLanguage":{"node":80}}`}, 1, false, testRepo(), SeverityNone, time.Now())
+		if err != nil || env.Passed || env.CoverageRatchet != ratchetFail || env.Sources[len(env.Sources)-1].Passed {
+			t.Fatalf("app=%v: %v %+v", app, err, env)
+		}
+	}
+}
+
+func TestTimingBelongsToTheTestLeg(t *testing.T) {
+	leg := legacyTestLeg("go test ./...", "cover.out", "", []string{"go"})
+	for _, app := range []bool{false, true} {
+		f := oneLegFold(leg, app)
+		f.addLeg(0, legOutcome{Ran: true, Passed: true, Duration: 456 * time.Millisecond, Coverage: &nodeCoverage{Percent: 88, Lines: 7}})
+		rows := f.RepoRows
+		if app {
+			rows = f.AppRows
+		}
+		if len(rows) == 0 || rows[0].DurationMS == nil || *rows[0].DurationMS != 456 {
+			t.Fatalf("missing timing in %+v", rows)
+		}
+		if app && (len(rows) != 2 || rows[1].DurationMS != nil) {
+			t.Fatal("coverage must not double count test time")
+		}
+	}
+	if ms := legSource("go", "", &envelope{DurationMS: 12}).DurationMS; ms == nil || *ms != 12 {
+		t.Fatal("lost native time")
 	}
 }

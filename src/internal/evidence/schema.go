@@ -19,7 +19,7 @@ import (
 // 1.1.0 is the first version this repository can prove describes what it
 // ships. 1.0.0 named several different shapes over its life and no consumer
 // should treat it as identifying any one of them.
-const SchemaVersion = "1.11.0"
+const SchemaVersion = "1.12.0"
 
 type Severity string
 
@@ -342,6 +342,10 @@ type Examined struct {
 // Finding.Tool, which recovers findings but never recovers a per-tool verdict,
 // because the per-tool verdict was not written down anywhere.
 type SourceStatus struct {
+	// DurationMS measures this operation at its producer. A timed operation
+	// under one millisecond has value zero. Untimed or derived rows omit it.
+	// Parallel operations overlap, so their times cannot be summed as elapsed time.
+	DurationMS *int64 `json:"durationMs,omitempty"`
 	ModuleName string `json:"moduleName"`
 	Stage      string `json:"stage"`
 	Tool       string `json:"tool,omitempty"`

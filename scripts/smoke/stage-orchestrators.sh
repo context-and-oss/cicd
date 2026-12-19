@@ -26,7 +26,7 @@
 set -uo pipefail
 
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "not in a git repository" >&2; exit 1; }
-cd "$repo_root"
+cd "$repo_root" || exit 1
 
 for tool in dagger python3; do
   command -v "$tool" >/dev/null 2>&1 || { echo "missing required command: $tool" >&2; exit 127; }
@@ -81,9 +81,10 @@ if "dag.Stage2().Run(" not in precommit_text:
           "security/risk/intent directly.", file=sys.stderr)
     failed = True
 
-# ... and must not also duplicate stage-2's own composition directly.
+# Preparing caller inputs is allowed. Only stage-2 may run the checks.
+checks = precommit_text.replace("dag.Quality().Prepare(", "")
 for direct in ("dag.Quality()", "dag.Security()", "dag.Risk()", "dag.Intent()"):
-    if direct in precommit_text:
+    if direct in checks:
         print(f"FAIL: precommit/main.go calls {direct} directly — this "
               "duplicates stage-2's composition and can silently drift from "
               "it. Delegate via dag.Stage2().Run instead.", file=sys.stderr)

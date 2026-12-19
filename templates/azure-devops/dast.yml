@@ -572,12 +572,14 @@ steps:
   # - bash: |
   #     set -uo pipefail
   #     evidence=./dast-evidence/combined-evidence.json
-  #     if [ ! -s "$evidence" ] || ! jq . "$evidence" >/dev/null 2>&1; then
+  #     if ! passed="$(jq -sr '
+  #       if length == 1 and (.[0].passed | type == "boolean") then .[0].passed
+  #       else error("expected one JSON object with a boolean passed field") end
+  #     ' "$evidence")"; then
   #       echo "##vso[task.logissue type=error]No readable verdict at $evidence"
   #       echo "A gate that cannot read a verdict has not passed."
   #       exit 1
   #     fi
-  #     passed="$(jq -r '.passed' "$evidence")"
   #     if [ "$passed" != "true" ]; then
   #       jq -r '(.findings // [])[:25][] | "[" + (.severity // "?") + "] " + (.tool // "") + ": " + (.message // "")' "$evidence" \
   #         | while IFS= read -r line; do echo "##vso[task.logissue type=error]$line"; done

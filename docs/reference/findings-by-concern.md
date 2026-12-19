@@ -43,10 +43,15 @@ run=$(gh pr view "$pr" -R "$repo" --json comments \
   --jq '[.comments[].body | select(startswith("<!-- cicd-pipeline:precommit -->"))] | last' \
   | grep -o 'actions/runs/[0-9]*' | head -n 1 | cut -d/ -f3)
 
-gh run download "$run" -R "$repo" -n precommit-concerns -D findings
-
-jq '.concerns[] | {file, outcome, findingsCount}, {notAnswered}' findings/concerns/index.json
-jq '.findings[] | {severity, rule, artifactPath, line, message}' findings/concerns/sast.json
+test -n "$run" &&
+findings=$(mktemp -d) &&
+gh run download "$run" -R "$repo" -n precommit-concerns -D "$findings" &&
+jq '{answered: [.concerns[] | {file, outcome, findingsCount}], notAnswered}' "$findings/concerns/index.json" &&
+if [ -f "$findings/concerns/sast.json" ]; then
+  jq '.findings[]? | {severity, rule, artifactPath, line, message}' "$findings/concerns/sast.json"
+else
+  echo "This run has no SAST report."
+fi
 ```
 
 From a commit instead, `gh run list -R "$repo" --commit <sha> --json databaseId,workflowName`
@@ -135,14 +140,16 @@ Licence and lint findings are not classified. zizmor tags every audit
 is taken; a reader who wants to set those aside filters on severity.
 
 ```sh
-cd findings/concerns
-jq -c '.findings[] | select(.category == "security")
+(
+cd "${findings:?}/concerns" || exit 1
+jq -c '.findings[]? | select(.category == "security")
        | {concern, severity, tool, rule, artifactPath, line, package, fixedVersion}' \
-   sast.json sca.json secrets.json iac.json dast.json 2>/dev/null
+   ./*.json
 
 # And whether a zero is the whole answer:
 jq -c '.concerns[] | select(.concern | IN("sast","sca","secrets","iac","dast"))
        | {concern, outcome, findingsCount, omitted}' index.json
 jq '.notAnswered' index.json
+)
 ```
 

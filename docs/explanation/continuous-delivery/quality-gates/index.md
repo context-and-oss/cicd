@@ -142,11 +142,11 @@ The following diagrams show the quality signals workflow for each pattern, illus
 
 **RA Pattern Quality Signals:**
 
-![RA Quality Signals](../../../assets/cd-model/quality-signals-ra.drawio.png){width=1000}
+![RA Quality Signals](../../../assets/cd-model/quality-signals-ra.drawio.png)
 
 **CDe Pattern Quality Signals:**
 
-![CDe Quality Signals](../../../assets/cd-model/quality-signals-cde.drawio.png){width=1000}
+![CDe Quality Signals](../../../assets/cd-model/quality-signals-cde.drawio.png)
 
 ### Release Approval (RA) Pattern
 

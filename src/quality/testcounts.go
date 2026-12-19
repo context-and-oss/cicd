@@ -294,6 +294,21 @@ func parseDotnetConsoleTestCounts(out string) (TestCounts, bool) {
 func parseBYOTestCounts(language, out string) (TestCounts, bool) {
 	switch language {
 	case "go":
+		// Plain go test prints package verdicts without individual counts.
+		// Only an explicit empty-package summary establishes zero tests.
+		if !goRunLine.MatchString(out) && !goResultLine.MatchString(out) {
+			empty := false
+			for _, line := range strings.Split(out, "\n") {
+				if !goPkgLine.MatchString(line) {
+					continue
+				}
+				if !strings.Contains(line, "[no test files]") && !strings.Contains(line, "[no tests to run]") {
+					return TestCounts{}, false
+				}
+				empty = true
+			}
+			return TestCounts{}, empty
+		}
 		return parseGoTestCounts(out)
 	case "node":
 		return parseVitestTestCounts(out)

@@ -331,3 +331,32 @@ func TestAStatedOutcomeWinsOverTheErrorCount(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestSourceTableDistinguishesUnmeasuredAndFastTools(t *testing.T) {
+	var zero int64
+	ms := int64(62000)
+	rows := []SourceStatus{{Tool: "first", DurationMS: &ms}, {Tool: "second", DurationMS: &zero}, {Tool: "legacy"}}
+	report := buildMarkdown("precommit", "", &envelope{Passed: true, Sources: rows})
+	for _, want := range []string{"Warnings | Duration |", "| 1m2s |", "| <1 ms |", "| not measured |\n"} {
+		if !strings.Contains(report, want) {
+			t.Fatalf("missing %q in %s", want, report)
+		}
+	}
+	var b strings.Builder
+	writeSourceTable(&b, rows[2:])
+	if strings.Contains(b.String(), "Duration") {
+		t.Fatalf("unexpected timing column: %s", b.String())
+	}
+}
+
+func TestHeadlineDistinguishesPartialSkip(t *testing.T) {
+	env := &envelope{Passed: true, Outcome: OutcomeSkipped, Sources: []SourceStatus{{Outcome: OutcomeClean}, {Outcome: OutcomeSkipped}}}
+	if got := headline(env); !strings.Contains(got, "some checks skipped") {
+		t.Fatal(got)
+	}
+	env.Passed = false
+	env.Sources = env.Sources[1:]
+	if got := headline(env); got != "❌ Failed · ⏭️ skipped" {
+		t.Fatal(got)
+	}
+}

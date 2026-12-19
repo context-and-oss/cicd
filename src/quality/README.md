@@ -26,22 +26,25 @@ dagger -m github.com/context-and-oss/cicd/src/quality@v6.5.3 call check \
   --src=. --fail-on=HIGH \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path=./evidence.json || exit 1
-jq -e '.passed == true' ./evidence.json >/dev/null || exit 1
+jq -e -s 'length == 1 and .[0].passed == true' ./evidence.json >/dev/null || exit 1
 ```
 
 Evidence export alone does not enforce the verdict. Use the same fresh-output,
 export-failure and JSON checks for **each** required `check`/`test` envelope.
 A pass is not a claim of clean or full-scope analysis: retain warnings, errors,
-non-runs and examined/test/coverage metadata. The coverage ratchet detects drops,
-not an absolute minimum; missing inputs can skip it fail-open. Keep required
-absolute thresholds in the consumer test command unless an equivalent gate is
-configured and verified.
+non-runs and examined/test/coverage metadata. The [current source](../../CHANGELOG.md#unreleased) fails on no
+detected language or no confirmed native tests. Both test paths accept
+`--baseline` with a prior measured envelope. A missing previously measured
+language or unreadable baseline fails a gated comparison. The first run
+can seed coverage without a file. Keep any absolute minimum in place.
+[See how to verify enforcement](../../docs/how-to-guides/use-complete-pipeline.md#coverage-baseline-and-enforcement).
 
 ## Functions
 
 | Function | Description |
 |----------|-------------|
 | `check` | Lint + unit test for all detected languages |
+| `inventory` | Resolve Node or .NET packages for an [application](../../docs/reference/commit-monorepo.md#dependencies-and-coverage) using the full workspace as `--src` and its path-preserving subset as `--app-source`. Returns a CycloneDX evidence part. |
 | `test` | Witnessed execution of consumer-supplied tests — `--test-cmd` (one command) or `--test-legs` (one leg per language), with coverage harvest and ratchet. A leg may declare `services` — dependency containers bound to its network, reachable by alias, with a service that never became usable recorded as a non-run. A detected language no leg witnesses is named in the evidence |
 
 ## Docs

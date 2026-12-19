@@ -6,7 +6,7 @@ The Deployment Pipeline is the automated, repeatable process that takes code fro
 
 Every change flows through the pipeline, which validates quality, builds artifacts, and delivers software to its destination.
 
-![Deployment Pipeline Legend](../../../assets/branching/legend-deployment-pipeline.drawio.png){width=250}
+![Deployment Pipeline Legend](../../../assets/branching/legend-deployment-pipeline.drawio.png)
 
 ---
 

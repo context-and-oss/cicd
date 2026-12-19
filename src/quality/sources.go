@@ -31,7 +31,13 @@ import "fmt"
 // runners. The caller is inside the lint branch or the test branch and already
 // knows which; passing it costs a word and cannot drift.
 func legSource(lang string, concern Concern, env *envelope) SourceStatus {
+	var elapsed *int64
+	if env.DurationMS > 0 {
+		ms := env.DurationMS
+		elapsed = &ms
+	}
 	return SourceStatus{
+		DurationMS: elapsed,
 		ModuleName: moduleName,
 		Stage:      moduleStage,
 		Tool:       env.Tool.Name,

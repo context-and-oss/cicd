@@ -226,7 +226,7 @@ func TestExcludedLanguageWarnings_CanonicalOrder(t *testing.T) {
 // actually performed — a message quoting a depth the find did not use is a lie
 // dressed as a diagnostic.
 func TestNoLanguageDetectedWarning(t *testing.T) {
-	warning := noLanguageDetectedWarning()
+	warning := noLanguageDetectedError()
 	for _, want := range []string{
 		"NO LANGUAGE DETECTED", "nothing was linted", "--include",
 		strconv.Itoa(markerSearchDepth),
@@ -254,7 +254,7 @@ func TestMarkerFindArgs_CarriesTheSearchDepth(t *testing.T) {
 	if !strings.Contains(args, markerFindExpr()) {
 		t.Errorf("markerFindArgs() dropped the name predicate: %s", args)
 	}
-	if !strings.Contains(noLanguageDetectedWarning(), strconv.Itoa(markerSearchDepth)) {
+	if !strings.Contains(noLanguageDetectedError(), strconv.Itoa(markerSearchDepth)) {
 		t.Error("the warning and the search no longer quote the same depth")
 	}
 }

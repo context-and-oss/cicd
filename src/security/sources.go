@@ -1,5 +1,14 @@
 package main
 
+import "time"
+
+// Take a separate monotonic measurement at each operation boundary.
+// Keep zero (less than a millisecond) distinct from no measurement.
+func elapsedMillis(start time.Time) *int64 {
+	ms := time.Since(start).Milliseconds()
+	return &ms
+}
+
 // Per-tool verdicts for the modules that fuse several scanners under one
 // envelope.
 //
@@ -41,6 +50,7 @@ const (
 // scanner's run error, which is a different claim from "found nothing" — see
 // gatedPassed.
 type toolResult struct {
+	DurationMS *int64
 	Name       string
 	BySeverity map[Severity]int
 	Err        error
@@ -82,9 +92,8 @@ type toolResult struct {
 // unread in errors[]. After the split the Semgrep row still passes and the
 // Gitleaks row carries the failure, while the fused verdict is unchanged.
 //
-// Note what is deliberately NOT here: a per-tool duration or timestamp. The
-// scanners run concurrently against one filtered tree, so splitting the
-// envelope's single duration between them would be an invention.
+// Only producer measurements belong here. The envelope duration includes
+// shared work and cannot be divided among the individual rows.
 func perToolSources(scope string, threshold Severity, results ...toolResult) []SourceStatus {
 	out := make([]SourceStatus, 0, len(results))
 	for _, r := range results {
@@ -109,6 +118,7 @@ func perToolSources(scope string, threshold Severity, results ...toolResult) []S
 			ModuleName: moduleName,
 			Stage:      moduleStage,
 			Tool:       r.Name,
+			DurationMS: r.DurationMS,
 			Scope:      scope,
 			Concern:    r.Concern,
 			Passed: gatedPassed(

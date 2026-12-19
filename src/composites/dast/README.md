@@ -52,8 +52,8 @@ dagger -m github.com/context-and-oss/cicd/src/composites/dast@v6.5.3 call packag
   --evidence=./dast-scan.json \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path=./dast-evidence || exit 1
-jq -e '.passed == true' ./dast-scan.json >/dev/null || exit 1
-jq -e '.passed == true' ./dast-evidence/combined-evidence.json >/dev/null || exit 1
+jq -e -s 'length == 1 and .[0].passed == true' ./dast-scan.json >/dev/null || exit 1
+jq -e -s 'length == 1 and .[0].passed == true' ./dast-evidence/combined-evidence.json >/dev/null || exit 1
 ```
 
 For `service`, replace the container inputs with

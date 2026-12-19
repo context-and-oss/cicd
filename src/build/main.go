@@ -149,18 +149,28 @@ func (m *Build) NoArtifact(
 	branch string,
 	// Repository URL.
 	repoUrl string,
-	// Application mode has deferred dependency assessment and emits no SBOM.
+	// Legacy application mode omits the inventory.
 	// +optional
 	sbomDisabled bool,
+	// Use the separate scoped project inventory in application mode.
+	// +optional
+	appInventory bool,
 ) (*dagger.File, error) {
 	data, err := noArtifactEvidence(commitSha, branch, repoUrl, time.Now())
-	if sbomDisabled {
+	if sbomDisabled && appInventory {
+		return nil, fmt.Errorf("cannot both omit and request the application inventory")
+	}
+	if sbomDisabled || appInventory {
 		e, envelopeErr := noArtifactEnvelope(commitSha, branch, repoUrl, time.Now())
 		if envelopeErr != nil {
 			return nil, envelopeErr
 		}
 		e.Warnings = []string{"artifact: NOT ATTESTED — artifact=none selected. No deployable was built or scanned. SBOM generation and dependency assessment are disabled for this application run."}
 		e.GenericReport = json.RawMessage(`{"artifactAttested":false,"artifactShape":"none","sbomGenerated":false}`)
+		if appInventory {
+			e.Warnings = []string{"artifact: NOT ATTESTED — artifact=none selected. No deployable was built. See the separate application dependency inventory for source packages."}
+			e.GenericReport = json.RawMessage(`{"artifactAttested":false,"artifactShape":"none","sbomDescribes":"application-dependencies"}`)
+		}
 		b, marshalErr := json.Marshal(e)
 		data, err = string(b), marshalErr
 	}

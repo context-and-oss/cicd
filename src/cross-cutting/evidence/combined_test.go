@@ -362,3 +362,19 @@ func TestBuildCombinedWithholdsTheTestTotalWhenNothingWasCounted(t *testing.T) {
 		t.Fatalf("Tests = %+v, want nil — nothing reported an accounting", *combined.Tests)
 	}
 }
+
+func TestEnvelopeRowsPreserveObservedTimes(t *testing.T) {
+	var zero int64
+	input := &envelope{DurationMS: 460, Sources: []SourceStatus{{DurationMS: &zero}, {}}}
+	rows := envelopeRows(input)
+	if rows[0].DurationMS == nil || *rows[0].DurationMS != 0 || rows[1].DurationMS != nil {
+		t.Fatalf("incorrect split of envelope time: %+v", rows)
+	}
+	input.Sources = nil
+	if ms := envelopeRows(input)[0].DurationMS; ms == nil || *ms != 460 {
+		t.Fatal("missing single-tool duration")
+	}
+	if envelopeRows(&envelope{})[0].DurationMS != nil {
+		t.Fatal("invented a legacy duration")
+	}
+}

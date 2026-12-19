@@ -1,6 +1,13 @@
 # The 12 Stages
 
-The CD Model consists of 12 stages that guide software from code authoring to production operation. This article provides a compact reference for each stage.
+The CD model describes a delivery process from authoring to production.
+The checks, time budgets and approvals below are examples for designing that process.
+
+**What ships in cicd?** The [precommit and commit workflows](../../../how-to-guides/use-complete-pipeline.md)
+implement source and artifact checks for stages 2 and 4. [Running-app DAST](../../../reference/dast.md)
+runs separately. You choose the test suites, set coverage policy, require the
+checks in branch rules and own deployment and approvals. Use the
+[step mapping](../../../reference/step-mapping.md) to compare your pipeline.
 
 ```mermaid
 flowchart TB
@@ -71,7 +78,7 @@ Stages 1-7 cover code authoring through comprehensive verification, emphasizing 
 - Security scanning (secrets, vulnerabilities)
 - Build verification
 
-**Time-box:** 5-10 minutes. Longer checks create friction and get skipped.
+**Planning target** of 5–10 minutes. Measure this on your runners.
 
 **Quality Gates:**
 
@@ -109,7 +116,7 @@ Stages 1-7 cover code authoring through comprehensive verification, emphasizing 
 | No conflicts    | Branch up-to-date with target |
 | Security scans  | No critical vulnerabilities   |
 
-**Variants:** PRs (default), direct-to-trunk, merge queue. See [Variants](variants.md#merge-request-variants).
+**Variants:** PRs (default), direct-to-trunk, merge queue. See [Variants](variants.md#pull-request-variants).
 
 **Environment:** Build Agents
 
@@ -128,7 +135,7 @@ Stages 1-7 cover code authoring through comprehensive verification, emphasizing 
 - Generate versioned build artifacts
 - Store artifacts with commit SHA for traceability
 
-**Automated Testing Triggered:**
+**Test suites a team might configure**
 
 - L0: Unit tests
 - L1: Component integration tests
@@ -149,11 +156,11 @@ Acceptance testing can be organized as single-entry (one change at a time) or mu
 
 **Single-Entry Acceptance:**
 
-![Single-Entry Acceptance](../../../assets/cd-model/acceptance-single-entry.drawio.png){width=800}
+![Single-Entry Acceptance](../../../assets/cd-model/acceptance-single-entry.drawio.png)
 
 **Multi-Entry Acceptance:**
 
-![Multi-Entry Acceptance](../../../assets/cd-model/acceptance-multi-entry.drawio.png){width=800}
+![Multi-Entry Acceptance](../../../assets/cd-model/acceptance-multi-entry.drawio.png)
 
 **Key Activities:**
 
@@ -382,11 +389,11 @@ The following diagrams show detailed flow with decision trees, signal flows, and
 
 **RA Pattern Flow:**
 
-![RA Pattern Flow](../../../assets/cd-model/canvas-flow-ra.drawio.png){width=1000}
+![RA Pattern Flow](../../../assets/cd-model/canvas-flow-ra.drawio.png)
 
 **CDe Pattern Flow:**
 
-![CDe Pattern Flow](../../../assets/cd-model/canvas-flow-cde.drawio.png){width=1000}
+![CDe Pattern Flow](../../../assets/cd-model/canvas-flow-cde.drawio.png)
 
 ---
 

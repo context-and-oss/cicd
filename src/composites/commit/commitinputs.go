@@ -99,15 +99,11 @@ type appModeInputs struct {
 	sourcePathCount  int
 	lintLegs         string
 	testCmd          string
-	hasBaseline      bool
 	hasTeamsWebhook  bool
 	includeCount     int
 	minCoverage      float64
 	coverageMinLines int
 	coveragePath     string
-	tolerance        float64
-	coverageGate     string
-	licenseExclude   int
 	licenseFull      bool
 	verifySecrets    bool
 	nodeProjectLimit int
@@ -119,8 +115,7 @@ type appModeInputs struct {
 // delivery input is refused rather than silently ignored — an ignored
 // --min-coverage is a coverage gate the caller believes is on. Without an
 // app-id, the application-only inputs are refused for the mirror reason.
-// The defaults compared against (tolerance 1, coverage-gate "gate",
-// license-full true, node-project-limit 4) are the Dagger defaults on Run.
+// The coverage ratchet is supported in both modes. Absolute minima apply to native tests.
 func appModeRefusal(in appModeInputs) error {
 	if in.appID == "" {
 		if in.sourcePathCount > 0 || in.lintLegs != "" {
@@ -128,11 +123,11 @@ func appModeRefusal(in appModeInputs) error {
 		}
 		return nil
 	}
-	if in.testCmd != "" || in.hasBaseline || in.hasTeamsWebhook {
-		return fmt.Errorf("app mode uses test-legs and produces evidence only; test-cmd, baselines and delivery inputs are not supported")
+	if in.testCmd != "" || in.hasTeamsWebhook {
+		return fmt.Errorf("app mode uses test-legs and produces evidence only; test-cmd and delivery inputs are not supported")
 	}
-	if in.includeCount > 0 || in.minCoverage != 0 || in.coverageMinLines != 0 || in.coveragePath != "" || in.tolerance != 1 || in.coverageGate != "gate" || in.licenseExclude > 0 || !in.licenseFull || in.verifySecrets || in.nodeProjectLimit != 4 {
-		return fmt.Errorf("app mode does not accept repository discovery, coverage-policy, licence-exclusion, metadata-only licence, live-secret-verification or notification inputs; use the application workflow contract")
+	if in.includeCount > 0 || in.minCoverage != 0 || in.coverageMinLines != 0 || in.coveragePath != "" || !in.licenseFull || in.verifySecrets || in.nodeProjectLimit != 4 {
+		return fmt.Errorf("app mode does not accept repository discovery, absolute coverage policy, metadata-only licence, live-secret-verification or notification inputs; use the application workflow contract")
 	}
 	return nil
 }

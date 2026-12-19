@@ -79,7 +79,19 @@ Node/Vitest project with its coverage provider declared in the lockfile.
 Optional notification and private-feed secrets are deliberately omitted.
 
 ```yaml
-# .github/workflows/precommit.yml — the caller stub
+# .github/workflows/precommit.yml
+name: Pre-commit
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+  actions: read
+
 jobs:
   precommit:
     uses: context-and-oss/cicd/.github/workflows/precommit.yml@v6.5.3
@@ -159,8 +171,9 @@ Review these boundaries before replacing existing checks:
 - **Source inventory is not an archive inventory.** Repository-mode archive
   dependency assessment uses supported source inputs. Lockfile-free .NET trees
   can be restored automatically, with scan-time version-resolution warnings;
-  other ecosystems still require readable dependency inputs. Application mode
-  defers dependency assessment entirely. Inspect dependency/SBOM outcomes,
+  other ecosystems still require readable dependency inputs. The working source
+  [inventories supported app projects](../reference/commit-monorepo.md)
+  and checks declared licences. Retain the repository vulnerability check. Inspect dependency/SBOM outcomes,
   errors and examined counts, not just whether CycloneDX JSON exists. Neither
   a lockfile nor a restored graph proves the exact shipped contents (see
   [Artifact shapes](artifact-shapes.md)).

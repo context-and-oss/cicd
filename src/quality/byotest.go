@@ -29,8 +29,8 @@ import (
 // after the run and its format sniffed (v8 json-summary, go coverprofile,
 // pytest-cov JSON, cobertura XML). Legs sharing a language are combined by
 // coverable-line weighting. When a baseline is supplied the coverage ratchet
-// (ADR-003) compares measured against baseline coverage per language; missing
-// inputs skip the ratchet fail-open, never red.
+// compares measured against baseline coverage per language. Only a missing
+// baseline bootstraps the comparison.
 //
 // A language detected in the tree that no leg witnesses is named in warnings[]
 // and in the genericReport, and `languages` lists what was witnessed rather
@@ -67,6 +67,9 @@ func (m *Quality) Test(
 	// Allowed per-language coverage drop (percentage points) before the ratchet trips.
 	// +default=1.0
 	tolerance float64,
+	// Override tolerance with zero. Generated clients omit zero-valued optional numbers.
+	// +optional
+	noCoverageDrop bool,
 	// Ratchet mode: "gate" fails the envelope on a tripped ratchet, "warn" only warns.
 	// +default="gate"
 	coverageGate string,
@@ -132,6 +135,10 @@ func (m *Quality) Test(
 		npmFeedUrl, npmFeedRouting, npmToken != nil, nugetFeedUrl, nugetToken != nil)
 	if err != nil {
 		return nil, err
+	}
+
+	if noCoverageDrop {
+		tolerance = 0
 	}
 
 	// Test has no fail-on knob: test failures always gate, and the ratchet's
@@ -236,7 +243,7 @@ func (m *Quality) Test(
 		fold.addLeg(i, outcomes[i])
 	}
 
-	// The baseline is read here and parsed in the fold, so the fail-open rule
+	// The baseline is read here and parsed in the fold, so the bootstrap rule
 	// (ADR-003) is under test and only the read needs a session.
 	var baselineIn baselineDoc
 	if baseline != nil {
@@ -405,6 +412,8 @@ func runTestLeg(
 	if ran {
 		if parsed, ok := parseBYOTestCounts(leg.Language, out); ok {
 			counts = &parsed
+		} else if rawPassed {
+			warnings = append(warnings, "Test command exited successfully without recognizable test counts. Verify suite discovery in the runner output.")
 		}
 	}
 	// Only a leg that ran has an exit code. A fabricated 0 on a container error

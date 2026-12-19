@@ -12,7 +12,9 @@ The pre-commit stage operates in two environments:
 - **DevBox**: Local developer machine (developer-initiated)
 - **Build Agents**: CI/CD pipeline (automated on push)
 
-Both environments run the same checks to ensure consistency, but the DevBox execution provides the fastest possible feedback loop.
+The same modules can run in both environments. Compare their configuration,
+revision, diff base and evidence before assuming that local and CI checks cover
+the same work.
 
 > **Implementation Details**:
 > For tool configurations, scripts, and setup instructions, see [Pre-commit Setup](./precommit-setup.md).
@@ -23,15 +25,9 @@ Both environments run the same checks to ensure consistency, but the DevBox exec
 
 ### The Cost of Late Detection
 
-Consider a simple bug:
-
-- **Caught at Stage 2** (pre-commit, < 5 minutes): Developer fixes immediately, < 1 minute of work
-- **Caught at Stage 3** (Pull Request, hours later): Developer context switches, reviews PR feedback, fixes and re-submits, 10-15 minutes
-- **Caught at Stage 5** (acceptance testing, next day):
-  Developer lost context, must investigate test failure, reproduce locally, fix, wait for full pipeline, 30-60 minutes
-- **Caught in Production** (days/weeks later): Incident response, customer impact, emergency fix, full investigation, 2-4 hours+
-
-Pre-commit gates keep issues in the "< 1 minute" category.
+A failing unit test is often cheapest to fix while the developer still has
+the change in view. Once the same defect reaches a shared environment, someone
+has to reproduce it, identify the revision and repeat the rollout.
 
 ### The Psychology of Immediate Feedback
 
@@ -66,7 +62,9 @@ Teams that embrace pre-commit quality gates develop a culture where:
 
 ### Why This Time Budget Exists
 
-Pre-commit gates have a strict time budget: **5-10 minutes maximum**. This constraint is not arbitrary - it's based on human attention and workflow patterns.
+Treat **5–10 minutes** as a planning target. cicd has no runtime guarantee.
+Measure the first run with empty caches as well as a repeat run. Tool image
+downloads, dependency restores and the size of the source tree all affect it.
 
 **Developer Workflow:**
 
@@ -91,9 +89,10 @@ All of these behaviors reduce effectiveness of pre-commit gates.
 
 **1. Incremental Execution**:
 
-- Only check files that changed
-- Use git diff to identify modified files
-- Skip checks on unchanged code
+- Apply change scoping only to checks that support it. In cicd precommit the
+  diff scopes infrastructure policy and optional intent.
+- Quality and source security still receive the supplied tree. Choosing a
+  language with `--include` narrows quality checks only.
 
 **2. Fast Tests Only**:
 
@@ -162,7 +161,7 @@ Pre-commit gates run in two distinct environments:
 ### DevBox (Local Execution)
 
 - Developer-controlled environment
-- Fast iteration (no network latency)
+- Local execution, with network access for uncached dependencies
 - Developer-initiated (manual or git hook)
 - Fastest feedback (no CI queue time)
 

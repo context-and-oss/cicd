@@ -181,8 +181,8 @@ func parseAppConfig(id string, paths []string, lint, tests string) (appConfig, e
 	if c.Tests, err = parseAppLegs(tests, "test"); err != nil {
 		return c, err
 	}
-	// Each declared ecosystem needs lint and tests. Dependency assessment is
-	// explicitly deferred in application mode, not supplied through custom legs.
+	// Each declared ecosystem needs lint and tests. Its inventory uses
+	// the same project selection without another custom command.
 	langs := map[string]int{}
 	for i, group := range [][]appLeg{c.Lint, c.Tests} {
 		for _, l := range group {

@@ -6,7 +6,7 @@ Runs source checks plus the selected container, archive or source-only artifact 
 This is the entry point for running the complete commit-stage pipeline in CI.
 
 In repository mode, composes [stage-2](../../stage-2) + a shape-specific [build](../../build)/[security](../../security) tail + [cross-cutting/evidence](../../cross-cutting/evidence) + [notify](../../notify). It does not call stage-4.
-Application mode has a narrower [coverage and dependency-deferral contract](../../../docs/reference/commit-monorepo.md).
+Application mode has a narrower [coverage and dependency inventory contract](../../../docs/reference/commit-monorepo.md).
 
 Default SAST fetches rules under the restrictive **Semgrep Rules License v1.0**, not Apache-2.0. Review the [runtime rule notice](../../../THIRD_PARTY_NOTICES.md#default-semgrep-rules--semgrep-rules-license-v10-not-apache-20); hosted/redistributed use needs suitable rights or suitably licensed consumer rules via `--sast-rulesets ./your-config.yml`.
 
@@ -32,7 +32,7 @@ dagger -m github.com/context-and-oss/cicd/src/composites/commit@v6.5.3 call run 
   --src=. --artifact=container --fail-on=HIGH \
   --commit-sha="$SHA" --branch=main --repo-url="$REPO_URL" \
   export --path=./commit-evidence || exit 1
-jq -e '.passed == true' ./commit-evidence/combined-evidence.json >/dev/null || exit 1
+jq -e -s 'length == 1 and .[0].passed == true' ./commit-evidence/combined-evidence.json >/dev/null || exit 1
 ```
 
 `run` produces evidence; successful export does **not** enforce its verdict.

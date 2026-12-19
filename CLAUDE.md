@@ -344,6 +344,14 @@ is a third answer that is never a pass. None has an override flag.
 
 **And that pull request's own gate is asked about, never assumed.** The org ruleset once lost its `required_status_checks` rule while still showing as attached; `gh pr merge --auto` on an already-mergeable PR merges on the spot and reports which happened nowhere, so four releases merged before their `ci` run started and read `ci: success` forever. `scripts/check-release-gate.py --branch main` runs as a preflight and fails unless a rule actually names `ci`; `--delivered-pr N` asserts either *open with auto-merge armed* or *merged after `ci` succeeded on the head sha*. While the rule is absent, the pipeline refuses to release at all. See [specs/prove-the-release-merge-was-gated.md](specs/prove-the-release-merge-was-gated.md).
 
+**Check the merged candidate before tagging.** Both release workflows
+use the [consumer guard](CONTRIBUTING.md#consumer-checks-before-tagging).
+It checks the exact dispatched runs on three repositories, including both
+monorepo jobs. Advisory mode warns on missing or failed checks. Required
+mode blocks tagging. The tag script checks the candidate against the
+checkout and remote main again. The [offline rehearsal](scripts/README.md#rehearse-a-candidate-offline)
+exercises additional synthetic cases and has no role in publication.
+
 ## Severity levels
 
 All scanning modules accept `--fail-on CRITICAL|HIGH|MEDIUM|LOW|NONE`. `NONE` means never fail **over findings** (collect them only) — it does not suppress a non-run, see above. The default is `HIGH`.

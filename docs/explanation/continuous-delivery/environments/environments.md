@@ -14,7 +14,7 @@ The CD Model reimagines environments as purpose-built, often ephemeral resources
 
 The following diagram provides a visual taxonomy of environment types used throughout the CD Model, showing how each environment relates to the development and release phases.
 
-![Environment Types Overview](../../../assets/assisted/08-environment-types.drawio.png){width=900}
+![Environment Types Overview](../../../assets/assisted/08-environment-types.drawio.png)
 
 | Environment   | Purpose                     | CD Model Stages       | Lifespan         |
 | ------------- | --------------------------- | --------------------- | ---------------- |
@@ -64,7 +64,7 @@ CI/CD pipeline runners that provide consistent, reproducible build environments.
 
 Specialized CI/CD runners with segregated access to production.
 
-![Agent Types](../../../assets/cd-model/legend-env-agent.drawio.png){width=150}
+![Agent Types](../../../assets/cd-model/legend-env-agent.drawio.png)
 
 **Characteristics:**
 
@@ -83,7 +83,7 @@ See [Network Zones](network-zones.md) for security boundaries.
 
 Ephemeral, isolated environments that emulate production for realistic testing.
 
-![PLTE](../../../assets/cd-model/legend-env-plte.drawio.png){width=150}
+![PLTE](../../../assets/cd-model/legend-env-plte.drawio.png)
 
 **Characteristics:**
 
@@ -144,7 +144,7 @@ Environments are organized into **slot groups** and **slots** for infrastructure
 
 ### Architectural Layers
 
-![Layers](../../../assets/environment/layers.drawio.png){width=800}
+![Layers](../../../assets/environment/layers.drawio.png)
 
 Environments are structured using categories (Production vs Dev/Test), templates (IaC), and instances.
 
@@ -152,7 +152,7 @@ Shared infrastructure supports multiple slot groups.
 
 ### Slot Groups and Slots
 
-![Slots](../../../assets/environment/slots.drawio.png){width=800}
+![Slots](../../../assets/environment/slots.drawio.png)
 
 **Slot groups** are named horizontal groupings (d/DEVELOPMENT, t/DEMO, p/PRODUCTION).
 
@@ -160,7 +160,7 @@ Shared infrastructure supports multiple slot groups.
 
 ### Naming Conventions
 
-![Naming](../../../assets/environment/units.drawio.png){width=800}
+![Naming](../../../assets/environment/units.drawio.png)
 
 Infrastructure components are named to indicate slot group and slot membership, enabling automated provisioning and lifecycle management.
 

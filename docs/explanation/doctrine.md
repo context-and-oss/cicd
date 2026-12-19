@@ -33,7 +33,9 @@ it names.
 
 ### Narrowing the scope must be named, and must never narrow to nothing
 
-`--include` with an unrecognised name is a hard error from `resolveIncludeNames` (`src/quality/include.go`) — no envelope, so nothing can be misread as a result. It used to resolve to an empty language set, the leg loop never iterated, and `allRan` stayed *vacuously* true. Auto-detection finding nothing is a **warned** pass (`quality: NO LANGUAGE DETECTED …`) because a docs-only repo is legitimate; a deliberate exclusion says so, quoting the marker path. The accepted-name set is held in `languageAliases` and in a shell `case` in `.github/workflows/precommit.yml`, and `check_include_language_set` fails CI when they disagree. Logic lives in an **untagged** file because `lint.go` is `//go:build !unit_test` and a `default`-less switch survived there untested. See [specs/refuse-a-language-set-that-scans-nothing.md](../../specs/refuse-a-language-set-that-scans-nothing.md).
+`--include` with an unrecognised name is a hard error from `resolveIncludeNames` (`src/quality/include.go`) — no envelope, so nothing can be misread as a result. It used to resolve to an empty language set, the leg loop never iterated, and `allRan` stayed *vacuously* true. Auto-detection finding nothing now fails with `quality: NO LANGUAGE DETECTED`.
+Documentation-only repositories can compose applicable modules individually.
+Explicit language exclusions name the marker path. The accepted-name set is held in `languageAliases` and in a shell `case` in `.github/workflows/precommit.yml`, and `check_include_language_set` fails CI when they disagree. Logic lives in an **untagged** file because `lint.go` is `//go:build !unit_test` and a `default`-less switch survived there untested. See [specs/refuse-a-language-set-that-scans-nothing.md](../../specs/refuse-a-language-set-that-scans-nothing.md).
 
 ### A tool that ran on part of the input must not read as having run on all of it
 

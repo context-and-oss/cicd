@@ -1,104 +1,76 @@
 # Run the pipeline locally
 
-This guide shows how to run the same checks that CI runs, on your own machine, before pushing.
-Local execution gives you the same evidence envelopes and pass/fail decisions as the pipeline —
-without waiting for a CI runner.
-
----
+Use the precommit composite before pushing. It reads your working tree, so
+uncommitted edits, local environment differences and CI inputs can change the
+result. A local pass alone cannot establish what ran on a pull request.
 
 ## Prerequisites
 
-| Tool | Install | Verify |
-|------|---------|--------|
-| **Docker Desktop** | [docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop) | `docker info` |
-| **Dagger CLI** | `winget install Dagger.Dagger` (Windows) or `brew install dagger/tap/dagger` (macOS/Linux) | `dagger version` |
-| **Go 1.26+** | [go.dev/dl](https://go.dev/dl/) | `go version` |
-| **jq** | `brew install jq` (macOS) or your package manager | `jq --version` |
-
-Docker Desktop must be running before any `dagger` command. `jq` is what
-`./scripts/cicd-prepush` uses to read the run's verdict out of
-`combined-evidence.json`; without it the runner stops rather than skipping the
-check, because a gate that cannot read a verdict has not passed.
-
----
+You need Git, Bash, [Dagger](https://docs.dagger.io/install) (CI uses 0.20.8),
+a running Docker-compatible daemon and [jq](https://jqlang.org/). Check them
+with `git --version`, `bash --version`, `dagger version`, `docker info` and
+`jq --version`. Go runs inside containers for this path. Review the
+[default SAST rule terms](../../THIRD_PARTY_NOTICES.md#default-semgrep-rules--semgrep-rules-license-v10-not-apache-20)
+and run only on a trusted checkout.
 
 ## First-time setup
 
-The source-development and fixture commands below assume the root of a separately
-[cicd source checkout](../../README.md#availability-and-source-access),
-not your application repository. Public source can be fetched anonymously;
-private copies require read-only access. For an application, copy the local
-templates from that checkout and set
-`CICD_PRECOMMIT_MODULE` to its absolute `src/composites/precommit` path when remote
-access is unavailable. Dependencies may still require authorized read access.
-Default SAST rules have [Semgrep Rules License restrictions](../../THIRD_PARTY_NOTICES.md#default-semgrep-rules--semgrep-rules-license-v10-not-apache-20).
-
-Each Dagger module generates its own internal Go SDK. Run this once per module, and again
-if you change `dagger.json`:
+From the **application root**, set `CICD_SOURCE` to a separate
+[cicd checkout](../../README.md#availability-and-source-access). These examples
+assume sibling directories. If you already manage hooks, integrate the runner
+into your existing pre-push hook and leave `core.hooksPath` unchanged.
 
 ```bash
-# Individual module
-(cd src/risk && dagger develop)
-
-# All modules at once
-make develop-all
+export CICD_SOURCE="$PWD/../cicd"
+mkdir -p scripts
+cp -i "${CICD_SOURCE:?}/templates/local/scripts/cicd-prepush" scripts/cicd-prepush
+chmod +x scripts/cicd-prepush
 ```
 
----
+By default the runner uses the pinned remote module, or an in-tree module
+when `./src/composites/precommit/dagger.json` exists. To use the separate
+checkout for module resolution too, set
+`export CICD_PRECOMMIT_MODULE="$CICD_SOURCE/src/composites/precommit"`.
+Remote dependencies may still need read access.
 
 ## Run the pre-push entrypoint
 
-Use the checked-in runner when you want the same Dagger composite that CI uses,
-with local Git metadata filled in for you:
-
 ```bash
-rm -rf ./out/prepush-evidence && ./scripts/cicd-prepush
+./scripts/cicd-prepush
 ```
 
-The runner itself does not explicitly clear its export destination. Use a new or
-clean `CICD_OUT` for every invocation before treating it as fresh evidence. The
-copied hook alone does not establish that freshness; retain required CI checks.
-
-The runner writes evidence to `./out/prepush-evidence` and defaults to a blocking
-`HIGH` gate. It reads `passed` from `combined-evidence.json` and exits non-zero
-when the verdict is false, printing the findings and the errors behind it.
-
-The errors matter as much as the findings: a step that *could not run* leaves no
-finding at all, so a gate that trips with zero findings is only explainable by
-the error list.
-
-To suppress the final evidence-verdict block, run advisory mode:
+By default the runner blocks at `HIGH`. It grades
+`./out/prepush-evidence/combined-evidence.json` and prints findings and errors
+on failure. Keep the output directory out of version control. The current
+runner removes the old verdict before calling Dagger. Give parallel invocations
+distinct `CICD_OUT` directories. For a fresh bundle, including all supporting
+files, or when using an older copy, use a new directory each time.
 
 ```bash
-CICD_PREPUSH_MODE=advisory ./scripts/cicd-prepush
+audit=$(mktemp -d) && CICD_OUT="$audit" ./scripts/cicd-prepush
 ```
 
-Advisory changes the finding threshold to `NONE`; it does **not** preserve the
-normal HIGH verdict. Once valid evidence is read it suppresses the final
-verdict-based block, including an evidence-reported non-run. Missing tools,
-unreachable Docker, diff failures, incomplete execution, missing evidence and
-invalid JSON still exit non-zero. It is not an always-successful hook.
+For advisory feedback, run `CICD_PREPUSH_MODE=advisory ./scripts/cicd-prepush`.
+This sets `--fail-on NONE` and lets a valid false verdict through, including
+an evidence-reported non-run. Setup, diff and export failures still block,
+as do missing or malformed verdicts.
 
-To opt into the hook in this repo:
+### Install the optional hook
+
+Check `git config --get core.hooksPath` and `.git/hooks/pre-push` first.
+If neither is in use, run the following in the application repository.
 
 ```bash
-make install-hooks
+mkdir -p .githooks
+cp -i "${CICD_SOURCE:?}/templates/local/githooks/pre-push" .githooks/pre-push
+chmod +x .githooks/pre-push
+git config --local core.hooksPath .githooks
 ```
 
-To check whether it took — `core.hooksPath` is per-clone local config, so a
-fresh clone starts ungated and nothing about a successful push tells you which
-it was:
-
-```bash
-make check-hooks
-```
-
-That sets `core.hooksPath` to `.githooks`, whose `pre-push` hook simply calls
-`./scripts/cicd-prepush`. You can bypass one local push with:
-
-```bash
-SKIP_CICD_PREPUSH=1 git push
-```
+The setting applies to this clone. Keep the CI check required on the server.
+To bypass one local push, use `SKIP_CICD_PREPUSH=1 git push`. To undo the
+setting above when there was no previous override, run
+`git config --local --unset core.hooksPath`.
 
 ### The change-intent gate is opt-in
 
@@ -128,8 +100,9 @@ change clean?" rather than the whole repo's backlog. It figures the diff out for
 you — you never pass `--diff` by hand:
 
 - **Branch with commits** — scopes to `base...HEAD` (what you are about to push).
-- **Uncommitted work, no commits yet** — falls back to the working-tree diff, so
-  validating before you commit still runs scoped.
+- **No commits ahead of the base** — falls back to the tracked working-tree
+  diff. Untracked files are absent from this diff. If a committed diff exists,
+  further edits are absent from it too. Source checks still read the working tree.
 - **Clean tree on the default branch** — no diff, so the gates audit everything
   (on the default branch you want the full picture).
 - **No base resolves** — no diff, full audit; the run prints
@@ -145,36 +118,26 @@ CICD_DIFF_BASE=origin/develop ./scripts/cicd-prepush   # diff against a differen
 CICD_DIFF_BASE=none ./scripts/cicd-prepush             # force a full-repo audit
 ```
 
-For application repositories, run from the application root, with `CICD_SOURCE`
-pointing to the separate authorized cicd checkout. Copy templates, then opt in:
-
-```bash
-mkdir -p scripts .githooks
-cp "$CICD_SOURCE/templates/local/scripts/cicd-prepush" scripts/cicd-prepush
-cp "$CICD_SOURCE/templates/local/githooks/pre-push" .githooks/pre-push
-chmod +x scripts/cicd-prepush .githooks/pre-push
-git config core.hooksPath .githooks
-```
-
-When copied into an application repo, the runner defaults to the remote
-`composites/precommit` coordinate unless `CICD_PRECOMMIT_MODULE` overrides it.
-That default requires source access; for a separate checkout use:
-
-```bash
-CICD_PRECOMMIT_MODULE="$CICD_SOURCE/src/composites/precommit" ./scripts/cicd-prepush
-```
-
 `CICD_INCLUDE` selects quality languages only, not directories or every scanner.
 `CICD_SRC` selects the supplied source tree; a narrowed tree is not a repository-wide
 audit. Inspect warnings and per-source scope/examined metadata even on passing runs.
 
 ---
 
+## Working on cicd itself
+
+Switch to the **cicd checkout root** for the rest of this guide. Here
+`make install-hooks` installs the repository's own Go-scoped adapter and
+`make check-hooks` verifies it. Use [the contributor prerequisites](../../CONTRIBUTING.md#prerequisites)
+for source development. Run unit tests before `dagger develop` because
+generated SDKs can interfere with the unit-test build. The application setup
+above does not need SDK generation.
+
 ## Run individual modules
 
 These are **inspection examples**, not CI gates. Run them from the **cicd source
 checkout root**. To gate, remove prior outputs, stop on export failures and grade
-each fresh required envelope with `jq -e '.passed == true'`.
+each fresh required envelope with `jq -se 'length == 1 and .[0].passed == true'`.
 
 ```bash
 SHA="local"
@@ -235,10 +198,10 @@ dagger -m ./src/composites/precommit call run \
 Inspect the combined output:
 
 ```bash
-cat ./out/smoke-evidence/combined-evidence.json | python3 -m json.tool | head -30
+jq '{passed, outcome, findingsCount, errors, warnings}' ./out/smoke-evidence/combined-evidence.json
 ```
 
-The exported directory contains:
+The exported directory includes [individual parts and concern summaries](../reference/index.md#read-a-verdict) alongside these reports.
 - `combined-evidence.json` — merged pass/fail envelope across all modules
 - `findings.sarif` — concatenated SARIF from security, quality, and infrastructure-policy scanners
 - `sbom.cdx.json` — merged CycloneDX bill of materials
@@ -275,6 +238,9 @@ dagger -m ./src/composites/precommit call run \
 ---
 
 ## AI risk scan (risk module only)
+
+These local module paths assume the cicd checkout. To assess your own trusted
+project, switch to its root and replace `-m ./src/risk` with `-m "$CICD_SOURCE/src/risk"`.
 
 `validate` reads existing findings without AI discovery. `scan` is opt-in and
 requires configured LLM access. It sends selected source files in full up to the
@@ -329,7 +295,7 @@ dagger -m ./src/risk call validate \
   --source . --fail-on HIGH \
   --commit-sha local --branch main --repo-url https://example.com \
   export --path ./out/evidence-risk.json &&
-jq -e '.passed == true' ./out/evidence-risk.json > /dev/null
+jq -se 'length == 1 and .[0].passed == true' ./out/evidence-risk.json > /dev/null
 ```
 
 ---

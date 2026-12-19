@@ -291,6 +291,11 @@
         "tool": {
           "type": "string"
         },
+        "durationMs": {
+          "description": "Measured wall time of this operation in milliseconds. Absent for unmeasured rows. Concurrent operations can overlap.",
+          "type": "integer",
+          "minimum": 0
+        },
         "scope": {
           "type": "string"
         },
@@ -429,7 +434,7 @@
       "properties": {
         "schemaVersion": {
           "type": "string",
-          "const": "1.11.0"
+          "const": "1.12.0"
         },
         "moduleName": {
           "type": "string"
