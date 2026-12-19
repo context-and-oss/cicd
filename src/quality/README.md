@@ -32,8 +32,8 @@ jq -e -s 'length == 1 and .[0].passed == true' ./evidence.json >/dev/null || exi
 Evidence export alone does not enforce the verdict. Use the same fresh-output,
 export-failure and JSON checks for **each** required `check`/`test` envelope.
 A pass is not a claim of clean or full-scope analysis: retain warnings, errors,
-non-runs and examined/test/coverage metadata. The [current source](../../CHANGELOG.md#unreleased) fails on no
-detected language or no confirmed native tests. Both test paths accept
+non-runs and examined/test/coverage metadata. [Since v7](../../CHANGELOG.md#v700), native quality fails if it
+finds no supported language or cannot confirm that tests ran. Both test paths accept
 `--baseline` with a prior measured envelope. A missing previously measured
 language or unreadable baseline fails a gated comparison. The first run
 can seed coverage without a file. Keep any absolute minimum in place.

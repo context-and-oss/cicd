@@ -329,7 +329,7 @@ allowlist for your use and retain existing controls until equivalent assessed
 scope and enforcement are configured and verified. Inspect dependency-coverage,
 SKIPPED/not-read and exclusion disclosures; a pass does not mean every dependency
 licence was read. [Application mode](../../docs/reference/commit-monorepo.md)
-in the working source applies the policy to source declarations and to
+applies the policy to source declarations and to
 the licences declared in each supported application inventory. Check the
 `application-dependencies` rows for how many declarations were read.
 

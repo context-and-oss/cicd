@@ -48,7 +48,7 @@ has its own schedule and runs separately from both composites.
 
 See [archive/none shapes](use-without-dockerfile.md) for non-container repositories.
 [Application mode](../reference/commit-monorepo.md) uses explicit
-app boundaries and check legs. The working source inventories Node and .NET
+app boundaries and check legs. In v7 it inventories Node and .NET
 dependencies and checks licence declarations. Keep the repository dependency
 vulnerability check and review any unmeasured app scope.
 
@@ -160,9 +160,9 @@ An omitted webhook leaves the Teams channel inactive.
 
 ### Coverage baseline and enforcement
 
-These defaults require a [release containing the changes](../../CHANGELOG.md#unreleased).
-The v6.5.1 release uses the earlier defaults. When upgrading, also update
-copied callers, triggers, permissions and Azure templates.
+[Version 7](../../CHANGELOG.md#v700) enables coverage comparisons by default.
+When upgrading, update copied callers, triggers, permissions and Azure
+templates along with the workflow and module pins.
 
 1. **Run on the default branch.** The new precommit starter runs on branch
    pushes as well as pull requests. This adds a precommit run alongside commit

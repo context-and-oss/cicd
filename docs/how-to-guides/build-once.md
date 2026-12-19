@@ -6,10 +6,9 @@ and return that output alongside its audit evidence. The consumer owns commands,
 build properties and deployment. Source checks still see the original checkout;
 artifact checks see the output being retained.
 
-**Precommit preparation requires the unreleased source.** The current release
-supports these command inputs on commit only. Before enabling them on
-precommit, verify that both the workflow and its underlying module support
-them. Keep the workflow, modules and artifact verifier on the same release.
+**Precommit preparation starts in v7.** Upgrade both the workflow and its
+underlying module before using the preparation inputs. Keep the artifact
+verifier on the same release.
 Public modules support anonymous fetching; private copies require read-only access.
 Verify source/workflow access separately from feed credentials, as described under
 [availability and source access](../../README.md#availability-and-source-access).
@@ -140,7 +139,7 @@ The manifest records source commit, repository, branch, application boundary
 when present, producing run URL, verdict, payload SHA-256 and evidence SHA-256.
 The OCI tar checksum identifies transport bytes, not a registry manifest digest.
 Archive assessment retains the existing scope: output-secret checks plus source
-dependency assessment in repository mode. The working source provides a separate
+dependency assessment in repository mode. Application mode provides a separate
 [application inventory](../reference/commit-monorepo.md#dependencies-and-coverage)
 and licence results. Keep the repository dependency vulnerability check. Exporting a payload does not broaden the
 claims in the evidence.

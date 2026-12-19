@@ -171,8 +171,8 @@ Review these boundaries before replacing existing checks:
 - **Source inventory is not an archive inventory.** Repository-mode archive
   dependency assessment uses supported source inputs. Lockfile-free .NET trees
   can be restored automatically, with scan-time version-resolution warnings;
-  other ecosystems still require readable dependency inputs. The working source
-  [inventories supported app projects](../reference/commit-monorepo.md)
+  other ecosystems still require readable dependency inputs. Application mode
+  [inventories supported projects](../reference/commit-monorepo.md)
   and checks declared licences. Retain the repository vulnerability check. Inspect dependency/SBOM outcomes,
   errors and examined counts, not just whether CycloneDX JSON exists. Neither
   a lockfile nor a restored graph proves the exact shipped contents (see
