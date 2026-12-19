@@ -74,37 +74,27 @@ func runRoslyn(ctx context.Context, src *dagger.Directory, feedUrl string, feedT
 		return roslynResult{Present: true, Err: err, Examined: &Examined{Unit: roslynExamined, Total: scope.total()}}
 	}
 
-	// The combined build: every project the solution can name, in one
-	// parallel MSBuild call.
-	sln, unlisted := roslynSolution(scope.Build)
+	traversal, unlisted := roslynTraversal(scope.Build)
 	final := ctr
 	var fast roslynFastResult
 	if roslynFastNeeded(scope.Build, unlisted) {
-		fastCtr := ctr.
-			WithNewFile(roslynSolutionPath, sln).
+		final = ctr.
+			WithNewFile(roslynTraversalPath, traversal).
 			WithExec([]string{"sh", "-c", roslynFastScript()})
-		logs, started, built, err := readRoslynOutputs(ctx, fastCtr)
-		if err != nil {
-			// The per-project builds then start on a fresh container: one
-			// that did not complete (a node killed for memory, say) is not
-			// one to build on.
-			fast.Err = err
-		} else {
-			final = fastCtr
-			fast = roslynFastResult{Logs: logs, Started: started, Failed: roslynMarkerFailures(started, built)}
-		}
+		logs, started, built, err := readRoslynOutputs(ctx, final)
+		fast = roslynFastResult{Err: err, Logs: logs, Failed: roslynMarkerFailures(started, built)}
 	}
 
-	// The per-project builds, for whatever the combined build did not
-	// analyse or did not build cleanly.
 	retry := roslynFallback(scope.Build, unlisted, fast)
 	if len(retry) > 0 {
-		final = final.
+		// Fork from the original source. Neither the combined attempt's logs
+		// nor its incremental build outputs may satisfy a direct build.
+		final = ctr.
 			WithNewFile(roslynProjectsPath, roslynProjectsFile(retry)).
 			WithExec([]string{"sh", "-c", roslynFallbackScript()})
 	}
 
-	out := roslynOutcome{Band: band, BandNote: note, Fallback: retry, Unlisted: unlisted}
+	out := roslynOutcome{Band: band, BandNote: note, Fallback: retry, Unlisted: unlisted, Logs: fast.Logs, Failed: fast.Failed}
 	if fast.Err != nil {
 		out.FastFailed = fast.Err.Error()
 	}
@@ -118,29 +108,29 @@ func runRoslyn(ctx context.Context, src *dagger.Directory, feedUrl string, feedT
 		}
 		return s, nil
 	}
-	failed, err := read(roslynFailedPath)
-	if err != nil {
-		return notRun(err)
-	}
 	if out.Output, err = read(roslynOutPath); err != nil {
 		return notRun(err)
 	}
 	if out.Stderr, err = read(roslynErrPath); err != nil {
 		return notRun(err)
 	}
-	logs, started, built, err := readRoslynOutputs(ctx, final)
-	if err != nil {
-		return notRun(fmt.Errorf("%s: SAST did not run — %w", roslynToolName, err))
-	}
-	out.Logs = logs
-
-	var failedFile []string
-	for _, line := range strings.Split(failed, "\n") {
-		if p := roslynSidecarProject(line); p != "" {
-			failedFile = append(failedFile, p)
+	if len(retry) > 0 {
+		failed, err := read(roslynFailedPath)
+		if err != nil {
+			return notRun(err)
 		}
+		logs, started, built, err := readRoslynOutputs(ctx, final)
+		if err != nil {
+			return notRun(fmt.Errorf("%s: SAST did not run — %w", roslynToolName, err))
+		}
+		failures := roslynMarkerFailures(started, built)
+		for _, line := range strings.Split(failed, "\n") {
+			if p := roslynSidecarProject(line); p != "" {
+				failures = append(failures, p)
+			}
+		}
+		out.Logs, out.Failed = roslynAfterRetry(fast, retry, logs, failures)
 	}
-	out.Failed = roslynFailures(fast, started, built, failedFile, retry)
 
 	res := analyseRoslyn(scope, out)
 	if w := roslynFeedWarning(feedUrl, feedToken != nil); w != "" {

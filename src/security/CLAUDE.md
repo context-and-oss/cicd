@@ -120,9 +120,9 @@ dagger -m ./src/security call scan-sbom \
   Which projects it can build (legacy, MAUI and workload-only are named and
   counted, never dropped; F# is named), the build script and the injected
   targets file that writes one SARIF log per compile with a project sidecar
-  and a `.started`/`.built` marker per build, the generated solution built in
-  one parallel `dotnet build -m` (`roslynSolution`), the per-project fallback
-  (`roslynFallback`, `roslynFailures`), and the projection: security rules
+  and a `.started`/`.built` marker per build, the MSBuild traversal that
+  preserves project defaults (`roslynTraversal`), the per-project fallback
+  (`roslynFallback`, `roslynAfterRetry`), and the projection of security rules
   only, in-tree locations only, cicd's own
   severity table (`roslynSeverity`, never the repository's level), switched-off
   rules as `NARROWED RULES`, in-source suppressions disclosed and not counted,
@@ -131,9 +131,9 @@ dagger -m ./src/security call scan-sbom \
   decide. See [specs/analyse-dotnet-with-roslyn.md](../../specs/analyse-dotnet-with-roslyn.md).
 - `roslynexec.go` — the same leg's container: discovery, the pinned SDK band
   (the restore's resolver), a private NuGet cache, the combined build, the
-  per-project fallback chained on it (or on a fresh container when the
-  combined one did not complete), and reading back the status files, logs and
-  markers. Holds no decisions. The real-SDK regression is
+  direct retries from the original tree and reading each attempt's separate
+  status files, logs and markers. `roslynbuild_test.go` compares direct and
+  combined compiler inputs with a local SDK. The full integration check is
   `scripts/smoke/roslyn-analyzers.sh` over `testdata/roslyn-sast` and
   `testdata/roslyn-sast-fallback`.
 - `opengrep.go` — **untagged**: the pinned Opengrep release (version, per-arch

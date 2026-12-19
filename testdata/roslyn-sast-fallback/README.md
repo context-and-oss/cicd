@@ -5,7 +5,7 @@ Positive control for the Roslyn leg's per-project fallback
 `scripts/smoke/roslyn-analyzers.sh`.
 
 The leg first builds every project in one parallel MSBuild call over a
-generated solution. A restore failure in one project stops that whole build,
+generated traversal project. A restore failure in one project stops that whole build,
 so nothing is analysed by it. Every project it left without an analyzer log is
 then built on its own, so the projects that can build are still analysed, and
 the evidence says the slow path ran.

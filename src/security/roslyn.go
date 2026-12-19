@@ -43,13 +43,14 @@
 package main
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"html"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -63,14 +64,14 @@ const (
 	roslynMount = dotnetRestoreMount
 
 	// Fixed container paths. Nothing consumer-supplied reaches them.
-	roslynDir          = "/cicd-roslyn"
-	roslynOutDir       = roslynDir + "/out"
-	roslynTargetsPath  = roslynDir + "/cicd.targets"
-	roslynSolutionPath = roslynDir + "/cicd-roslyn.sln"
-	roslynProjectsPath = "/tmp/roslyn.projects"
-	roslynFailedPath   = "/tmp/roslyn.failed"
-	roslynOutPath      = "/tmp/roslyn.out"
-	roslynErrPath      = "/tmp/roslyn.err"
+	roslynDir           = "/cicd-roslyn"
+	roslynOutDir        = roslynDir + "/out"
+	roslynTargetsPath   = roslynDir + "/cicd.targets"
+	roslynTraversalPath = roslynDir + "/cicd-roslyn.proj"
+	roslynProjectsPath  = "/tmp/roslyn.projects"
+	roslynFailedPath    = "/tmp/roslyn.failed"
+	roslynOutPath       = "/tmp/roslyn.out"
+	roslynErrPath       = "/tmp/roslyn.err"
 
 	// roslynSecurityCategory is the rule category the leg keeps. Every other
 	// category (style, performance, reliability) belongs to quality, not to a
@@ -86,7 +87,7 @@ const (
 // rules are written for C# and Visual Basic.
 var roslynProjectGlobs = []string{"**/*.csproj", "**/*.vbproj", "**/*.fsproj"}
 
-// roslynBuildArgs are the arguments every build gets after the solution or
+// roslynBuildArgs are the arguments every build gets after the traversal or
 // project path: the combined build (which adds -m) and each per-project
 // fallback build. Global properties, so they win over anything the project
 // file sets and flow into every project it references:
@@ -105,9 +106,8 @@ var roslynProjectGlobs = []string{"**/*.csproj", "**/*.vbproj", "**/*.fsproj"}
 //   - No node reuse and no shared compilation: nothing outlives the exec.
 //     The combined build's worker nodes end with that one call.
 //
-// Not --no-incremental: a project the combined build already compiled, or
-// that an earlier fallback build compiled as a reference, has already left
-// its log, and rebuilding it would only repeat the work.
+// Within one attempt, a project already compiled as a reference has left
+// its log. Each attempt starts with a fresh copy of the source tree.
 var roslynBuildArgs = []string{
 	"-nologo",
 	"-v:q",
@@ -188,21 +188,16 @@ func roslynMarkerFailures(started map[string]string, built map[string]bool) []st
 	return sortedKeys(failed)
 }
 
-// roslynScriptPrologue starts both build scripts: the log directory, and
-// every status file Go reads, created if missing and never truncated. The
-// combined build runs on a fresh container; the per-project builds run after
-// it, appending, or alone on a fresh one when its container did not complete.
+// The combined and fallback scripts each own their status files and log directory.
 var roslynScriptPrologue = "mkdir -p " + roslynOutDir + "\n" +
 	": >> " + roslynFailedPath + "\n" +
 	": >> " + roslynOutPath + "\n" +
 	": >> " + roslynErrPath + "\n"
 
-// roslynFastScript renders the combined build: one parallel MSBuild call over
-// the generated solution (roslynSolution), so each project is evaluated and
-// compiled once, in dependency order, on every core — instead of one cold
-// build per project that re-evaluates its whole reference graph.
+// roslynFastScript runs one parallel MSBuild call over the traversal project.
+// MSBuild can reuse work for projects reached through multiple references.
 //
-// The command line is fixed text: the solution's path is a cicd constant and
+// The command line is fixed text: the traversal's path is a cicd constant and
 // the project paths are inside the file Go wrote, never in shell source
 // (TestRoslynFastScriptIsFixedText). It reads /dev/null and always exits 0:
 // the build's exit status says nothing per project, and Go reads the logs and
@@ -210,7 +205,7 @@ var roslynScriptPrologue = "mkdir -p " + roslynOutDir + "\n" +
 // roslynFallbackScript.
 func roslynFastScript() string {
 	return roslynScriptPrologue +
-		"dotnet build " + roslynSolutionPath + " -m " + strings.Join(roslynBuildArgs, " ") +
+		"dotnet build " + roslynTraversalPath + " -m " + strings.Join(roslynBuildArgs, " ") +
 		" </dev/null >>" + roslynOutPath + " 2>>" + roslynErrPath + "\n" +
 		"exit 0"
 }
@@ -224,8 +219,7 @@ func roslynFastScript() string {
 // argument here, never shell source. The fixed arguments are cicd constants
 // (TestRoslynScriptIsShellSafe). Each project is built on its own so each has
 // its own exit status, and every failure is written down by name; the script
-// always exits 0 and Go classifies. It appends to the status files, so the
-// combined build's console is not lost.
+// always exits 0 and Go classifies.
 //
 // Each build reads /dev/null, not the loop's stdin: the loop's stdin is the
 // project list, and a credential provider or MSBuild node that reads stdin
@@ -253,77 +247,33 @@ func roslynProjectsFile(projects []string) string {
 	return b.String()
 }
 
-// Project-type ids a classic solution file names each entry by. The SDK picks
-// the build from the project file itself; the id only has to be one MSBuild's
-// solution parser recognises as a buildable project.
-const (
-	roslynCSharpProjectType = "{9A19103F-16F7-4668-BE54-9A1E7A4F7556}"
-	roslynVBProjectType     = "{778DAE3C-4631-46EA-AA77-85C1314464D9}"
-)
-
-// roslynSolution renders the solution the fast path builds: every project in
-// one file, so one parallel MSBuild invocation builds each project once and in
-// dependency order, instead of one cold build per project.
-//
-// The classic format, not .slnx: the 8.0 SDK band cicd pins cannot read
-// .slnx. The file lives outside the scanned tree, so the consumer's own
-// Directory.Solution.props/targets do not apply, as they did not to the
-// per-project builds. Paths are absolute container paths written by Go; the
-// shell only ever sees the solution's fixed path.
-//
-// A path a solution entry cannot quote (a double quote, or a line break) is
-// not written and is returned in unlisted, so it can still be built on its
-// own. Every project is either in the solution or in unlisted.
-func roslynSolution(projects []string) (sln string, unlisted []string) {
-	type entry struct{ guid, kind, name, path string }
-	var entries []entry
+// roslynTraversal asks MSBuild to schedule the actual projects together.
+// A solution would impose global Configuration and Platform properties. Those
+// can change the set of Compile items even on a successful build. A plain
+// traversal project leaves both defaults to each project and its imports.
+func roslynTraversal(projects []string) (string, []string) {
+	var b strings.Builder
+	var unlisted []string
+	b.WriteString("<Project DefaultTargets=\"Build\">\n  <ItemGroup>\n")
 	for _, p := range projects {
-		if strings.ContainsAny(p, "\"\r\n") {
+		// XML quoting alone cannot make MSBuild item expressions, wildcards
+		// or lists literal. Keep those paths on the direct build path.
+		if strings.ContainsAny(p, "\"\\%$@;*?'()") || strings.IndexFunc(p, unicode.IsControl) >= 0 {
 			unlisted = append(unlisted, p)
 			continue
 		}
-		kind := roslynCSharpProjectType
-		if strings.HasSuffix(strings.ToLower(p), ".vbproj") {
-			kind = roslynVBProjectType
-		}
-		base := p[strings.LastIndex(p, "/")+1:]
-		if i := strings.LastIndex(base, "."); i > 0 {
-			base = base[:i]
-		}
-		// MSBuild refuses a solution with two entries of one name (MSB5004),
-		// and a monorepo has a Tests.csproj in many folders: the name carries
-		// the start of the entry's path-derived id, so each is its own.
-		guid := roslynProjectGUID(p)
-		entries = append(entries, entry{guid, kind, base + "-" + guid[1:9], roslynMount + "/" + p})
+		fmt.Fprintf(&b, "    <Entry Include=\"%s\" />\n", html.EscapeString(roslynMount+"/"+p))
 	}
-
-	var b strings.Builder
-	b.WriteString("\nMicrosoft Visual Studio Solution File, Format Version 12.00\n")
-	b.WriteString("# Visual Studio Version 17\n")
-	b.WriteString("VisualStudioVersion = 17.0.31903.59\n")
-	b.WriteString("MinimumVisualStudioVersion = 10.0.40219.1\n")
-	for _, e := range entries {
-		fmt.Fprintf(&b, "Project(\"%s\") = \"%s\", \"%s\", \"%s\"\nEndProject\n", e.kind, e.name, e.path, e.guid)
-	}
-	b.WriteString("Global\n")
-	b.WriteString("\tGlobalSection(SolutionConfigurationPlatforms) = preSolution\n")
-	b.WriteString("\t\tDebug|Any CPU = Debug|Any CPU\n")
-	b.WriteString("\tEndGlobalSection\n")
-	b.WriteString("\tGlobalSection(ProjectConfigurationPlatforms) = postSolution\n")
-	for _, e := range entries {
-		fmt.Fprintf(&b, "\t\t%s.Debug|Any CPU.ActiveCfg = Debug|Any CPU\n", e.guid)
-		fmt.Fprintf(&b, "\t\t%s.Debug|Any CPU.Build.0 = Debug|Any CPU\n", e.guid)
-	}
-	b.WriteString("\tEndGlobalSection\n")
-	b.WriteString("EndGlobal\n")
+	b.WriteString(`  </ItemGroup>
+  <Target Name="Restore">
+    <MSBuild Projects="@(Entry)" Targets="Restore" BuildInParallel="true" />
+  </Target>
+  <Target Name="Build">
+    <MSBuild Projects="@(Entry)" Targets="Build" BuildInParallel="true" />
+  </Target>
+</Project>
+`)
 	return b.String(), unlisted
-}
-
-// roslynProjectGUID is a solution entry's project id: derived from the
-// mount-relative path, so the same tree renders the same solution.
-func roslynProjectGUID(path string) string {
-	h := sha256.Sum256([]byte(path))
-	return strings.ToUpper(fmt.Sprintf("{%x-%x-%x-%x-%x}", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16]))
 }
 
 // --- scope ------------------------------------------------------------------
@@ -599,7 +549,7 @@ type roslynOutcome struct {
 	// FastFailed is why the combined build's container could not be read,
 	// "" when it could (or never ran). When set, Fallback is every project.
 	FastFailed string
-	// Unlisted is every project the solution could not name, so never in the
+	// Unlisted is every project the traversal could not name, so never in the
 	// combined build; each is also in Fallback.
 	Unlisted []string
 	// Output is the build's console (errors only) and Stderr its stderr.
@@ -638,17 +588,13 @@ func roslynAnalysedProjects(build []string, logs []roslynLog) map[string]bool {
 type roslynFastResult struct {
 	// Err is set when the combined build's container could not be read; the
 	// fields below are then empty.
-	Err error
-	// Logs are its compiler logs; Started its .started markers (id →
-	// project); Failed the projects with a build instance that started and
-	// did not finish in it (roslynMarkerFailures).
-	Logs    []roslynLog
-	Started map[string]string
-	Failed  []string
+	Err    error
+	Logs   []roslynLog
+	Failed []string
 }
 
 // roslynFastNeeded says the combined build has something to build: at least
-// one project the solution could name.
+// one project the traversal could name.
 func roslynFastNeeded(build, unlisted []string) bool {
 	return len(unlisted) < len(build)
 }
@@ -661,9 +607,8 @@ func roslynFastNeeded(build, unlisted []string) bool {
 //     (or there was none): nothing is known about any of them.
 //   - Otherwise each one the combined build left un-analysed (the verdict's
 //     own predicate), each one whose build failed inside it — the failure may
-//     belong to the combined call alone (a parallel race, a dead node, a
-//     build step that reads $(SolutionDir)), and the old loop built it alone
-//     — and each one the solution could not name (unlisted).
+//     belong to the combined call alone (a parallel race or a dead node)
+//     — and each one the traversal could not name (unlisted).
 func roslynFallback(build, unlisted []string, fast roslynFastResult) []string {
 	if !roslynFastNeeded(build, unlisted) || fast.Err != nil {
 		return sortedKeys(setOf(build))
@@ -681,31 +626,37 @@ func roslynFallback(build, unlisted []string, fast roslynFastResult) []string {
 	return sortedKeys(retry)
 }
 
-// roslynFailures is the final Failed list: every project whose build did not
-// succeed, each judged by its last build. fast.Started holds the .started
-// markers the combined build wrote, started and built every marker after the
-// per-project builds, failedFile the per-project builds' failures by exit
-// status, retried the projects those builds rebuilt. A retried project is
-// judged by its own build alone; one not retried keeps the combined build's
-// verdict.
-func roslynFailures(fast roslynFastResult, started map[string]string, built map[string]bool, failedFile, retried []string) []string {
-	wasRetried := setOf(retried)
-	later := map[string]string{}
-	for id, p := range started {
-		if _, inFast := fast.Started[id]; !inFast {
-			later[id] = p
+// roslynAfterRetry selects one attempt per project for both compiler logs
+// and build failures. A retry replaces every target framework of that
+// project, even when it produced no log. Building a dependency again as a
+// reference must leave its own successful first build intact.
+func roslynAfterRetry(fast roslynFastResult, retried []string, logs []roslynLog, failures []string) ([]roslynLog, []string) {
+	replace := setOf(retried)
+	keep := map[string]bool{}
+	var selected []roslynLog
+	for _, log := range fast.Logs {
+		if !replace[log.Project] {
+			selected = append(selected, log)
+			if log.Project != "" {
+				keep[log.Project] = true
+			}
 		}
 	}
-	failed := setOf(failedFile)
-	for _, p := range roslynMarkerFailures(fast.Started, built) {
-		if !wasRetried[p] {
+	for _, log := range logs {
+		if !keep[log.Project] {
+			selected = append(selected, log)
+		}
+	}
+	failed := setOf(fast.Failed)
+	for _, p := range retried {
+		delete(failed, p)
+	}
+	for _, p := range failures {
+		if !keep[p] {
 			failed[p] = true
 		}
 	}
-	for _, p := range roslynMarkerFailures(later, built) {
-		failed[p] = true
-	}
-	return sortedKeys(failed)
+	return selected, sortedKeys(failed)
 }
 
 // setOf is the set of items.
@@ -727,7 +678,7 @@ func roslynFastFailedWarning(reason string) string {
 
 // roslynFallbackWarnings say the run needed the per-project builds, and for
 // which projects: the slow path, disclosed so a slow run explains itself. A
-// project the solution could not name (unlisted) was never in the combined
+// project the traversal could not name (unlisted) was never in the combined
 // build, so it is named on its own and counted on neither side of "left N of
 // M"; listed is the number of projects the combined build was asked to build.
 func roslynFallbackWarnings(fallback, unlisted []string, listed int) []string {
@@ -745,7 +696,7 @@ func roslynFallbackWarnings(fallback, unlisted []string, listed int) []string {
 			strings.Join(firstN(left, roslynExamplesShown), ", ")))
 	}
 	if len(unlisted) > 0 {
-		w = append(w, fmt.Sprintf("%s: %d C#/VB %s could not be listed in the generated solution and %s built "+
+		w = append(w, fmt.Sprintf("%s: %d C#/VB %s could not be listed in the generated traversal and %s built "+
 			"one at a time: %s", roslynToolName, len(unlisted), pick(len(unlisted), "project", "projects"),
 			pick(len(unlisted), "was", "were"), strings.Join(firstN(unlisted, roslynExamplesShown), ", ")))
 	}

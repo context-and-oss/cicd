@@ -58,7 +58,7 @@ assert not any('combined build' in w and 'web/Web.csproj' in w for w in warnings
 PY
 echo "roslyn-analyzers smoke: ok"
 
-# Second scenario: a project whose restore fails stops the combined solution
+# Second scenario: a project whose restore fails stops the combined
 # build. The per-project fallback must still analyse the project that can
 # build, and the evidence must say the slow path ran.
 fallback="$work/fallback"

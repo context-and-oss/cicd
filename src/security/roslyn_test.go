@@ -474,13 +474,13 @@ func TestRoslynTargetsIsWellFormed(t *testing.T) {
 }
 
 // TestRoslynFastScriptIsFixedText: the combined build names only the
-// solution's fixed path, so no project path reaches its shell; it carries
+// traversal's fixed path, so no project path reaches its shell; it carries
 // every global property the per-project builds carry, builds in parallel,
 // reads no stdin, starts the status files fresh and always exits 0.
 func TestRoslynFastScriptIsFixedText(t *testing.T) {
 	s := roslynFastScript()
 	for _, want := range append([]string{
-		"dotnet build " + roslynSolutionPath + " -m ", "</dev/null",
+		"dotnet build " + roslynTraversalPath + " -m ", "</dev/null",
 		": >> " + roslynFailedPath, ": >> " + roslynOutPath, ": >> " + roslynErrPath,
 		"mkdir -p " + roslynOutDir,
 	}, roslynBuildArgs...) {
@@ -501,7 +501,7 @@ func TestRoslynFastScriptIsFixedText(t *testing.T) {
 // TestRoslynScriptIsShellSafe drives the real fallback script with a stub
 // dotnet: project paths are arguments, never source; every project is built
 // on its own; each failure is written down by name; the script exits 0; and
-// what the combined build already wrote is kept, not truncated.
+// earlier console lines in the same attempt are kept.
 func TestRoslynScriptIsShellSafe(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
@@ -530,7 +530,7 @@ func TestRoslynScriptIsShellSafe(t *testing.T) {
 	if err := os.WriteFile(listPath, []byte(list), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// The combined build ran first and left its console behind.
+	// The script appends to existing console lines in its own attempt.
 	if err := os.WriteFile(filepath.Join(dir, strings.TrimPrefix(roslynOutPath, "/")), []byte("combined: error MSB0000: fast\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -558,7 +558,7 @@ func TestRoslynScriptIsShellSafe(t *testing.T) {
 		t.Errorf("the build console is where MSBuild writes errors, and it was not kept: %q", out)
 	}
 	if !strings.HasPrefix(string(out), "combined: error MSB0000: fast\n") {
-		t.Errorf("the fallback truncated the combined build's console: %q", out)
+		t.Errorf("the fallback truncated its console: %q", out)
 	}
 	// Run alone (the combined build's container did not complete), with
 	// nothing failing, it still leaves every status file Go reads.
@@ -650,36 +650,84 @@ func TestRoslynFallbackAfterADeadCombinedBuild(t *testing.T) {
 }
 
 // TestRoslynFastBuildRunsOnlyWithSomethingToBuild: a tree whose every project
-// the solution cannot name skips the combined build.
+// the traversal cannot name skips the combined build.
 func TestRoslynFastBuildRunsOnlyWithSomethingToBuild(t *testing.T) {
 	if roslynFastNeeded([]string{`q"/A.csproj`}, []string{`q"/A.csproj`}) {
-		t.Error("a combined build with nothing in the solution")
+		t.Error("a combined build with nothing in the traversal")
 	}
 	if !roslynFastNeeded([]string{"a/A.csproj", `q"/B.csproj`}, []string{`q"/B.csproj`}) {
 		t.Error("no combined build for a nameable project")
 	}
 }
 
-// TestRoslynFailuresJudgeARetriedProjectByItsOwnBuild: a project the
-// fallback rebuilt is failed or not by that rebuild alone; the combined
-// build's failure does not follow it. A project not retried keeps its
-// combined-build verdict.
-func TestRoslynFailuresJudgeARetriedProjectByItsOwnBuild(t *testing.T) {
-	fastStarted := map[string]string{"f1": "a/A.csproj", "f2": "c/C.csproj"}
-	started := map[string]string{"f1": "a/A.csproj", "f2": "c/C.csproj", "r1": "a/A.csproj", "r2": "b/B.csproj"}
-	built := map[string]bool{"r1": true, "r2": true}
-	got := roslynFailures(roslynFastResult{Started: fastStarted}, started, built, nil, []string{"a/A.csproj", "b/B.csproj"})
-	if strings.Join(got, ",") != "c/C.csproj" {
-		t.Errorf("failed = %v, want only the un-retried combined failure", got)
+func TestRoslynAfterRetryReplacesOnlyTheRetriedProject(t *testing.T) {
+	const a, b, c = "a/A.csproj", "b/B.csproj", "c/C.csproj"
+	fast := roslynFastResult{
+		Logs:   []roslynLog{{a, []byte("failed")}, {a, []byte("stale")}, {b, []byte("original")}},
+		Failed: []string{a, c},
 	}
-	got = roslynFailures(roslynFastResult{Started: fastStarted}, started, map[string]bool{"r2": true}, []string{"d/D.csproj"}, []string{"a/A.csproj", "b/B.csproj"})
-	if strings.Join(got, ",") != "a/A.csproj,c/C.csproj,d/D.csproj" {
-		t.Errorf("failed = %v", got)
+	fresh := []roslynLog{{a, []byte("first target")}, {b, []byte("reference")}, {a, []byte("second target")}}
+	logs, failed := roslynAfterRetry(fast, []string{a}, fresh, nil)
+	if strings.Join(failed, ",") != c {
+		t.Errorf("failed = %v, want only the untouched failure", failed)
 	}
-	// No combined build (fresh container): every marker is the fallback's.
-	got = roslynFailures(roslynFastResult{}, map[string]string{"r1": "a/A.csproj"}, nil, nil, []string{"a/A.csproj"})
-	if strings.Join(got, ",") != "a/A.csproj" {
-		t.Errorf("failed = %v", got)
+	if len(logs) != 3 || logs[0].Project != b || string(logs[0].SARIF) != "original" ||
+		string(logs[1].SARIF) != "first target" || string(logs[2].SARIF) != "second target" {
+		t.Errorf("wrong attempt or target selected: %v", logs)
+	}
+	// A retry without a fresh log must never inherit earlier evidence.
+	logs, failed = roslynAfterRetry(fast, []string{a}, nil, []string{a})
+	if len(logs) != 1 || logs[0].Project != b || strings.Join(failed, ",") != a+","+c {
+		t.Errorf("failed retry: logs = %v, failed = %v", logs, failed)
+	}
+	logs, failed = roslynAfterRetry(roslynFastResult{}, []string{a, b}, fresh, []string{b})
+	if len(logs) != len(fresh) || strings.Join(failed, ",") != b {
+		t.Errorf("direct only: logs = %v, failed = %v", logs, failed)
+	}
+}
+
+func TestRoslynRetryReportUsesOnlyCurrentCompilerDiagnostics(t *testing.T) {
+	const a, b = "app/App.csproj", "lib/Lib.csproj"
+	clean := compilerLog(t, fixtureRules, nil)
+	broken := compilerLog(t, fixtureRules, []fixtureResult{{rule: "CS0103", level: "error", msg: "Unknown name"}})
+	for _, tc := range []struct {
+		name               string
+		retryLog, otherLog []byte
+		retryFailed        bool
+		partial            string
+		count              int
+	}{
+		{"recovered", clean, clean, false, "", 2},
+		{"failed again", broken, clean, true, a, 2},
+		{"exit failure after compile", clean, clean, true, a, 2},
+		{"independent compiler error", clean, broken, false, b, 2},
+		{"missing retry output", nil, clean, true, "", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scope := classifyRoslynProjects(map[string]string{a: sdkProject, b: sdkProject})
+			fast := roslynFastResult{Logs: []roslynLog{{a, broken}, {b, tc.otherLog}}, Failed: []string{a}}
+			retry := roslynFallback(scope.Build, nil, fast)
+			var fresh []roslynLog
+			if tc.retryLog != nil {
+				fresh = append(fresh, roslynLog{a, tc.retryLog})
+			}
+			var failed []string
+			if tc.retryFailed {
+				failed = []string{a}
+			}
+			logs, failures := roslynAfterRetry(fast, retry, fresh, failed)
+			res := analyseRoslyn(scope, roslynOutcome{Logs: logs, Failed: failures, Fallback: retry})
+			if res.Err != nil || res.Examined == nil || res.Examined.Count != tc.count || res.Examined.Total != 2 {
+				t.Fatalf("examined = %+v, error = %v", res.Examined, res.Err)
+			}
+			if tc.partial == "" {
+				if res.Examined.Partial != 0 || hasWarning(res.Warnings, "PARTIAL SCAN") {
+					t.Fatalf("stale diagnostics: %v", res.Warnings)
+				}
+			} else if res.Examined.Partial != 1 || !hasWarning(res.Warnings, "PARTIAL SCAN", tc.partial) {
+				t.Fatalf("want partial only for %s, got %v", tc.partial, res.Warnings)
+			}
+		})
 	}
 }
 
@@ -702,7 +750,7 @@ func TestRoslynFallbackUsesTheAnalysedPredicate(t *testing.T) {
 	}
 }
 
-// TestRoslynFallbackIncludesUnlisted: a project the solution could not name
+// TestRoslynFallbackIncludesUnlisted: a project the traversal could not name
 // was never in the combined build, so it is built on its own.
 func TestRoslynFallbackIncludesUnlisted(t *testing.T) {
 	build := []string{"a/A.csproj", `q"/B.csproj`}
@@ -738,7 +786,7 @@ func TestRoslynFallbackIsDisclosed(t *testing.T) {
 }
 
 // TestRoslynUnlistedProjectsAreNotBlamedOnTheCombinedBuild: a project the
-// solution could not name was never in the combined build. It is named as
+// traversal could not name was never in the combined build. It is named as
 // such, and neither side of "left N of M" counts it.
 func TestRoslynUnlistedProjectsAreNotBlamedOnTheCombinedBuild(t *testing.T) {
 	q := `q"/Q.csproj`
@@ -755,7 +803,7 @@ func TestRoslynUnlistedProjectsAreNotBlamedOnTheCombinedBuild(t *testing.T) {
 	if hasWarning(res.Warnings, "combined build left", q) {
 		t.Errorf("an unlisted project was blamed on the combined build: %v", res.Warnings)
 	}
-	if !hasWarning(res.Warnings, "could not be listed in the generated solution", q) {
+	if !hasWarning(res.Warnings, "could not be listed in the generated traversal", q) {
 		t.Errorf("the unlisted project is not named: %v", res.Warnings)
 	}
 
@@ -796,80 +844,40 @@ func hasWarning(warnings []string, needles ...string) bool {
 	return false
 }
 
-// TestRoslynSolutionListsEveryProject: the generated solution names every
-// buildable project by its absolute container path, with the right project
-// type, a stable id, and a configuration mapping so none is left unselected.
-func TestRoslynSolutionListsEveryProject(t *testing.T) {
-	sln, unlisted := roslynSolution([]string{"web/Web.csproj", "lib dir/Lib.vbproj"})
-	if len(unlisted) != 0 {
-		t.Fatalf("unlisted = %v", unlisted)
+func TestRoslynTraversalPreservesEachProject(t *testing.T) {
+	projects := []string{"web & api/Tests.csproj", "lib/Tests.csproj", "lib/Tests.vbproj"}
+	doc, unlisted := roslynTraversal(projects)
+	var parsed struct {
+		Entries []struct {
+			Path string `xml:"Include,attr"`
+		} `xml:"ItemGroup>Entry"`
 	}
-	web, lib := roslynProjectGUID("web/Web.csproj"), roslynProjectGUID("lib dir/Lib.vbproj")
-	for _, want := range []string{
-		"Microsoft Visual Studio Solution File, Format Version 12.00",
-		`Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Web-` + web[1:9] + `", "` + roslynMount + `/web/Web.csproj", "` + web + `"`,
-		`Project("{778DAE3C-4631-46EA-AA77-85C1314464D9}") = "Lib-` + lib[1:9] + `", "` + roslynMount + `/lib dir/Lib.vbproj", "` + lib + `"`,
-		"Debug|Any CPU = Debug|Any CPU",
-		web + ".Debug|Any CPU.ActiveCfg = Debug|Any CPU",
-		web + ".Debug|Any CPU.Build.0 = Debug|Any CPU",
-		lib + ".Debug|Any CPU.ActiveCfg = Debug|Any CPU",
-		lib + ".Debug|Any CPU.Build.0 = Debug|Any CPU",
-	} {
-		if !strings.Contains(sln, want) {
-			t.Errorf("solution lacks %q:\n%s", want, sln)
+	if err := xml.Unmarshal([]byte(doc), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if len(unlisted) != 0 || len(parsed.Entries) != len(projects) {
+		t.Fatalf("unlisted = %v, traversal = %s", unlisted, doc)
+	}
+	for i, p := range projects {
+		if parsed.Entries[i].Path != roslynMount+"/"+p {
+			t.Errorf("entry %d = %q, want %q", i, parsed.Entries[i].Path, p)
 		}
 	}
-	if strings.Count(sln, "EndProject\n") != 2 {
-		t.Errorf("want two project entries:\n%s", sln)
+	for _, target := range []string{"Restore", "Build"} {
+		if !strings.Contains(doc, `Projects="@(Entry)" Targets="`+target+`" BuildInParallel="true"`) {
+			t.Errorf("missing parallel %s: %s", target, doc)
+		}
 	}
-	if web != roslynProjectGUID("web/Web.csproj") {
-		t.Error("the project id is not stable")
-	}
-	if web == lib {
-		t.Error("two projects share an id")
-	}
-	if len(web) != 38 || web[0] != '{' || web != strings.ToUpper(web) {
-		t.Errorf("project id %q is not a braced upper-case GUID", web)
+	if strings.Contains(doc, "Configuration") || strings.Contains(doc, "Platform") {
+		t.Errorf("traversal overrides project defaults: %s", doc)
 	}
 }
 
-// TestRoslynSolutionNamesAreUnique: MSBuild refuses a solution with two
-// projects of one name (MSB5004), which would fail the whole combined build.
-// A monorepo has a Tests.csproj in many folders; each entry gets its own name.
-func TestRoslynSolutionNamesAreUnique(t *testing.T) {
-	sln, _ := roslynSolution([]string{"a/Tests.csproj", "b/Tests.csproj", "c/Tests.vbproj"})
-	names := map[string]bool{}
-	for _, line := range strings.Split(sln, "\n") {
-		if !strings.HasPrefix(line, "Project(") {
-			continue
-		}
-		name := strings.Split(line, `"`)[3]
-		if names[name] {
-			t.Errorf("two solution entries are named %q:\n%s", name, sln)
-		}
-		names[name] = true
-		if !strings.HasPrefix(name, "Tests") {
-			t.Errorf("entry name %q no longer says which project it is", name)
-		}
-	}
-	if len(names) != 3 {
-		t.Errorf("want three entries, got %v", names)
-	}
-}
-
-// TestRoslynSolutionLeavesOutWhatItCannotExpress: a path a solution entry
-// cannot quote is not written into it, and is handed back so it can still be
-// built on its own.
-func TestRoslynSolutionLeavesOutWhatItCannotExpress(t *testing.T) {
-	sln, unlisted := roslynSolution([]string{"ok/A.csproj", `q"uote/B.csproj`})
-	if len(unlisted) != 1 || unlisted[0] != `q"uote/B.csproj` {
-		t.Fatalf("unlisted = %v", unlisted)
-	}
-	if strings.Contains(sln, "uote") {
-		t.Error("an unexpressible path reached the solution")
-	}
-	if !strings.Contains(sln, roslynMount+"/ok/A.csproj") {
-		t.Error("the expressible project was dropped")
+func TestRoslynTraversalRoutesSpecialPathsToDirectBuilds(t *testing.T) {
+	special := []string{`q"uote/B.csproj`, "a;b/C.csproj", "$(Root)/D.csproj", "wild*/E.vbproj", "a%3bb/F.csproj", "abc?/G.csproj", "@(Refs)/H.csproj", "odd\tname/I.csproj"}
+	doc, unlisted := roslynTraversal(append([]string{"ok/A.csproj"}, special...))
+	if strings.Join(unlisted, "\n") != strings.Join(special, "\n") || strings.Count(doc, "<Entry ") != 1 || !strings.Contains(doc, roslynMount+"/ok/A.csproj") {
+		t.Errorf("unlisted = %v, traversal = %s", unlisted, doc)
 	}
 }
 
