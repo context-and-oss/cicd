@@ -1,20 +1,56 @@
 # Use the complete pipeline
 
-Use the complete path when you want the standard Stage 2 and Stage 4 delivery
-flow with evidence, comments, artifacts, and optional Teams notifications.
+A **composite** connects checks and produces one report. A **starter** is
+the YAML you copy into your repository. It tells CI when to run a composite,
+saves the evidence and fails the job if the verdict fails.
+
+Start with [`precommit` locally](#run-the-complete-pre-commit-pipeline-locally)
+or on a pull request in [GitHub Actions](#github-actions) or [Azure DevOps](#azure-devops).
+Once you've seen a pull request fail and pass, add [`commit`](#run-the-complete-commit-pipeline-locally)
+for the main branch. You can use either composite independently.
+
+## Before you copy anything
+
+The [GitHub pull request example](#github-actions) needs only a workflow
+file in your project. To copy the full starters instead, keep a separate
+[cicd checkout](../../README.md#availability-and-source-access)
+at the release you plan to adopt. If you followed the [walkthrough](../tutorials/getting-started.md),
+reuse that copy. From the root of your **application repository**, set the
+path to that checkout. This example assumes the two repositories are siblings.
+
+```bash
+export CICD_SOURCE="$PWD/../cicd"
+git -C "$CICD_SOURCE" describe --tags --exact-match
+```
+
+Check the tag against the pins in the templates. Use files from that tag,
+as the working branch can contain inputs the release doesn't support.
+If you already have workflows with the same names, merge the relevant jobs
+into them. The copy examples prompt before overwriting a file.
 
 ## Choose the entry points
 
 | CI moment | Module | What it runs |
 |-----------|--------|--------------|
-| Pull requests and non-main branches | `composites/precommit` | `quality`, `security scan-source`, `risk validate`, evidence wrapping, PR/summary output |
-| Main branch commits | `composites/commit` | Repository source gate (`quality`, source security, risk validation), then explicit `container`, `archive` or `none` artifact tail, evidence wrapping and summary output |
+| Pull requests and pushes to non-main branches | `composites/precommit` | Lint, tests, source security, licence and risk policy checks, plus a review summary. No deployable is built. |
+| Main branch commits | `composites/commit` | Check the merged source again, then build and check what you ship according to the setting below. |
+
+| What you ship | GitHub input | Azure variable | Local arguments |
+|---|---|---|---|
+| An image built from a Dockerfile | `artifact: container` | `ARTIFACT: "container"` | `--artifact container` |
+| A directory, for example a web build in `dist` | `artifact: archive` | `ARTIFACT: "archive"` | `--artifact archive --build-cmd "npm ci && npm run build" --output-path dist` |
+| Source only | `artifact: none` | `ARTIFACT: "none"` | `--artifact none` |
+
+The default is `container`. For `archive`, set `build-cmd` and `output-path`
+on GitHub or `BUILD_CMD` and `OUTPUT_PATH` in Azure to match your build.
+For `none`, expect source evidence only. Running-app [DAST](../reference/dast.md)
+has its own schedule and runs separately from both composites.
 
 See [archive/none shapes](use-without-dockerfile.md) for non-container repositories.
-[Application mode](../../templates/github-actions/commit-monorepo.yml) uses explicit
-app boundaries and check legs rather than repository-wide discovery; its dependency
-vulnerability, dependency licence and SBOM assessments are currently deferred.
-Do not interpret its passing result as repository-wide or dependency assurance.
+[Application mode](../reference/commit-monorepo.md) checks explicitly
+selected parts of a monorepo. It skips dependency vulnerability checks,
+dependency licence assessment and software bill of materials generation.
+Keep those checks in your existing pipeline.
 
 Both pipelines run Opengrep (the SAST engine) with default rules fetched at run time from
 `semgrep/semgrep-rules`, which are under the **Semgrep Rules License v1.0**,
@@ -23,19 +59,55 @@ them as a service. If that does not fit your use, pass your own suitably
 licensed rules with the `sast-rulesets` input (`./your-config.yml`); see
 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md#default-semgrep-rules--semgrep-rules-license-v10-not-apache-20).
 
-Use one released tag consistently in the files you adopt. The starter templates
-show their current pins; update those pins during rollout if your module tag is
-newer.
-
 ## GitHub Actions
 
-Copy the starter workflows into the application repository:
+### Try one pull request
+
+Review the [default scanning rule terms](#choose-the-entry-points).
+For a project with public dependencies, save this as
+`.github/workflows/precommit.yml` in your application and open a pull
+request. The reusable workflow installs Dagger on the runner. You can
+[check the result](#verify-the-handoff) without setting up a local copy
+of cicd or supplying feed or notification secrets.
+
+```yaml
+name: Pre-commit
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+  actions: read
+
+jobs:
+  precommit:
+    uses: context-and-oss/cicd/.github/workflows/precommit.yml@v6.5.1
+```
+
+### Set up branch and main builds
+
+From your [separate checkout](#before-you-copy-anything), copy the
+[precommit](../../templates/github-actions/precommit.yml) and
+[commit](../../templates/github-actions/commit.yml) starters. The full
+precommit starter adds branch pushes and cancels superseded pull request
+runs. Use it in place of the pull-request-only example above.
 
 ```bash
 mkdir -p .github/workflows
-cp templates/github-actions/precommit.yml .github/workflows/precommit.yml
-cp templates/github-actions/commit.yml .github/workflows/commit.yml
+cp -i "${CICD_SOURCE:?}/templates/github-actions/precommit.yml" .github/workflows/precommit.yml
+cp -i "${CICD_SOURCE:?}/templates/github-actions/commit.yml" .github/workflows/commit.yml
 ```
+
+Check both starters' branch filters if your default branch differs from `main`.
+Remove unused secret mappings, including the `secrets:` key if none remain.
+Keep the caller permissions from the templates. The workflows use GitHub-hosted
+Ubuntu runners and remove preinstalled toolchains to make space. Keep the
+default `runs-on` unless you have a compatible hosted runner.
+
+Set the [artifact inputs](#choose-the-entry-points) under `jobs.commit.with`.
+The [build handoff guide](build-once.md) explains how to retrieve the result.
 
 Verify that the referenced release exists and platform policy permits these
 reusable workflows and actions. Public modules support anonymous fetching;
@@ -52,37 +124,43 @@ Optional secrets (omit them unless needed):
 | `NPM_FEED_TOKEN` | Authenticates private npm feeds |
 | `NUGET_FEED_TOKEN` | Authenticates private NuGet feeds |
 
-The commit workflow builds and scans the image but never publishes it — each
-consumer repo owns its own deployment, so no registry credentials are needed.
-Once workflow access is established, a minimal caller is:
+For a **source-only** main branch, this is a complete commit caller without
+optional credentials. Use it in place of the copied commit file.
 
 ```yaml
+name: Commit
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
 jobs:
   commit:
     uses: context-and-oss/cicd/.github/workflows/commit.yml@v6.5.1
-    # No optional secrets by default.
+    with:
+      artifact: none
 ```
 
 ### Why the secrets are mapped by name
 
 `secrets: inherit` would hand the reusable workflow every secret the caller
 can see. When a feature needs a secret, map **only the keys it needs**; only keys
-the reusable workflow declares can be listed. For example, opting into Teams:
+the reusable workflow declares can be listed. To enable Teams, add this block inside `jobs.commit`, alongside `with`.
 
 ```yaml
-jobs:
-  commit:
-    uses: context-and-oss/cicd/.github/workflows/commit.yml@v6.5.1
-    secrets:
-      TEAMS_WEBHOOK: ${{ secrets.TEAMS_WEBHOOK }}
+secrets:
+  TEAMS_WEBHOOK: ${{ secrets.TEAMS_WEBHOOK }}
 ```
 
-An optional secret left out of the map resolves empty inside the reusable
-workflow, and the Teams leg then reports `SKIPPED` rather than failing.
+An omitted webhook leaves the Teams channel inactive.
 
 ### Coverage baseline and enforcement
 
-The precommit caller excludes main pushes. Its baseline fetch looks for
+The GitHub precommit starter excludes pushes to main. Its baseline fetch looks for
 `precommit-evidence-*` in successful default-branch runs of that **same caller
 workflow**; commit workflow artifacts do not seed it. Configure a default-branch
 push path in that same precommit caller, with the same coverage-producing inputs,
@@ -98,27 +176,26 @@ A relative ratchet is not a minimum; default licence warn mode is not blocking.
 
 ## Azure DevOps
 
-Azure DevOps can consume this pipeline in two ways:
-
-- copy the starter YAML into each application repository
-- keep shared Azure Pipelines templates in a central GitHub repository and let
-  each application repository reference them through a GitHub service connection
-
-Use the copy-based setup when you want the fastest adoption path. Use the
-shared-template setup when many Azure DevOps projects should consume the same
-pipeline definition.
+For one application, [copy the starters](#copy-the-starter-pipelines).
+For several projects, [share templates from GitHub](#use-shared-templates-from-github)
+through a service connection.
 
 ### Copy the starter pipelines
 
-Copy the starter pipelines into the application repository:
+Set [`CICD_SOURCE`](#before-you-copy-anything) and copy the
+[precommit](../../templates/azure-devops/precommit.yml) and
+[commit](../../templates/azure-devops/commit.yml) starters.
 
 ```bash
 mkdir -p .pipelines
-cp templates/azure-devops/precommit.yml .pipelines/precommit.yml
-cp templates/azure-devops/commit.yml .pipelines/commit.yml
+cp -i "${CICD_SOURCE:?}/templates/azure-devops/precommit.yml" .pipelines/precommit.yml
+cp -i "${CICD_SOURCE:?}/templates/azure-devops/commit.yml" .pipelines/commit.yml
 ```
 
-Create the variables described at the top of each template. At minimum:
+Create a pipeline for **each** YAML file. Adjust the branch filters and set
+`ARTIFACT` in the commit template. The same three shapes apply here, with
+`BUILD_CMD` and `OUTPUT_PATH` for archives. Configure the optional features
+described at the top of each template as needed.
 
 | Variable | Required for | Purpose |
 |----------|--------------|---------|
@@ -206,61 +283,81 @@ When the service connection is not granted to all pipelines, the first run may
 pause and ask an Azure DevOps admin to permit that pipeline to use the
 connection.
 
+## Verify the handoff
+
+1. Open a test PR. Confirm the precommit job ran for the intended revision.
+   In the run's artifacts, download `precommit-evidence-<commit>`. Open
+   `comment.md` for the summary, then check the [combined verdict and scope](../tutorials/getting-started.md#read-a-verdict)
+   in `combined-evidence.json`. GitHub PR comments are limited to same-repository PRs.
+2. Introduce a failing test in that PR. Confirm that the test row fails, the
+   job turns red, and evidence remains downloadable. Verify your target branch
+   actually blocks the merge. Fix the test and confirm the next run passes.
+3. If you added the commit job, look for `commit-evidence-<commit>` on the
+   separate run after merge. For `container` or `archive`,
+   [verify the candidate](build-once.md#deploy-the-exact-assessed-bytes) from
+   that run. For `none`, expect no deployable.
+4. Keep existing controls until the [scope and enforcement](../reference/step-mapping.md)
+   match. To roll back, restore the previous required job and confirm it runs
+   before removing its replacement.
+
 ## Run the complete pre-commit pipeline locally
 
-From this repo, use local module paths while developing or testing the pipeline:
+To [try the sample](../tutorials/getting-started.md#3-run-the-pull-request-composite),
+use the walkthrough. For your own project, run the following from the root of
+a trusted Git checkout with Docker running, [Dagger](https://docs.dagger.io/install)
+and [jq](https://jqlang.org/) installed. Replace the example URL with a
+credential-free repository URL. Review the [rule terms](#choose-the-entry-points)
+first. These prerequisites apply to both local examples.
 
 ```bash
-dagger -m ./src/composites/precommit call run \
-  --src ./testdata/go-app \
-  --fail-on NONE \
-  --commit-sha local \
-  --branch main \
-  --repo-url https://example.com \
-  export --path ./out/precommit-evidence
-```
-
-The fixture command above is inspection only. From an application repo, once
-module-source access is established, export and grade a fresh bundle:
-
-```bash
-rm -rf ./audit-evidence &&
+audit=$(mktemp -d) &&
+echo "Evidence directory: $audit" &&
 dagger -m github.com/context-and-oss/cicd/src/composites/precommit@v6.5.1 call run \
   --src . \
   --fail-on HIGH \
   --commit-sha "$(git rev-parse HEAD)" \
   --branch "$(git branch --show-current)" \
   --repo-url "https://github.com/your-org/your-repo" \
-  export --path ./audit-evidence &&
-jq -e '.passed == true' ./audit-evidence/combined-evidence.json > /dev/null
+  export --path "$audit" &&
+cat "$audit/comment.md" &&
+jq -e -s 'length == 1 and (.[0] | .passed == true)' "$audit/combined-evidence.json" > /dev/null
 ```
+
+The final command checks the verdict even if Dagger exported successfully.
+Inspect the [tool results and test counts](../tutorials/getting-started.md#read-a-verdict)
+before relying on a pass. For a run that also computes the change diff,
+use the [local pre-push script](run-pipeline-locally.md).
 
 ## Run the complete commit pipeline locally
 
-Use this when the source has a Dockerfile. The image is built and scanned but
-never published — each consumer repo owns its own deployment:
+With the [same prerequisites](#run-the-complete-pre-commit-pipeline-locally),
+run this from an application with a Dockerfile. For other projects replace
+`--artifact container` with the [local arguments for your build](#choose-the-entry-points).
+You own publishing and deployment.
 
 ```bash
-rm -rf ./audit-evidence &&
+audit=$(mktemp -d) &&
+echo "Evidence directory: $audit" &&
 dagger -m github.com/context-and-oss/cicd/src/composites/commit@v6.5.1 call run \
   --src . \
+  --artifact container \
   --fail-on HIGH \
   --commit-sha "$(git rev-parse HEAD)" \
   --branch "$(git branch --show-current)" \
   --repo-url "https://github.com/your-org/your-repo" \
-  export --path ./audit-evidence &&
-jq -e '.passed == true' ./audit-evidence/combined-evidence.json > /dev/null
+  export --path "$audit" &&
+cat "$audit/comment.md" &&
+jq -e -s 'length == 1 and (.[0] | .passed == true)' "$audit/combined-evidence.json" > /dev/null
 ```
 
-Add `--dockerfile` when the Dockerfile does not sit at the source root, and
-`--platform` to build for something other than `linux/amd64`. Both default to
-the module's values (`Dockerfile`, `linux/amd64`) when omitted, and both are
-reachable from the harnesses as well — `dockerfile` / `platform` inputs on the
-reusable workflow, `DOCKERFILE` / `PLATFORM` variables in the Azure DevOps
-templates — so a repository whose Dockerfile lives under `docker/` does not have
-to move it to be scanned.
+The defaults are `Dockerfile` at the source root and `linux/amd64`.
+Override them with `--dockerfile` and `--platform` locally, `dockerfile` and
+`platform` in GitHub Actions or `DOCKERFILE` and `PLATFORM` in Azure DevOps.
 
-The exported audit directory contains:
+### Read the exported reports
+
+Start with `comment.md` for either composite. Use the other files when you
+need to investigate a failure or pass the result to another job.
 
 | File | Meaning |
 |------|---------|
@@ -268,6 +365,9 @@ The exported audit directory contains:
 | `findings.sarif` | SARIF findings suitable for code scanning |
 | `sbom.cdx.json` | CycloneDX SBOM when a module produced one |
 | `comment.md` | Markdown summary for CI job summaries or PR comments |
+| `concerns/index.json` | [Results by concern](../reference/findings-by-concern.md) and unanswered questions |
+| `parts/index.json` | Index of the original evidence files |
+| `artifacts/` | Retained build when produced. CI uploads the passing candidate separately. |
 
 ## Tune the gate
 

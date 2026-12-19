@@ -1,14 +1,14 @@
 # Tutorials
 
-Learning-oriented guides for people who are new to these pipeline modules.
-Before running remote examples, read
-[availability and source access](../../README.md#availability-and-source-access):
-public modules support anonymous fetching; private copies need read-only access.
-Module-source access is separate from package-feed or notification credentials.
+[**Getting started with cicd**](getting-started.md) follows one sample
+application from a single module to a complete pull request check.
 
-| Tutorial | What it covers |
-|----------|----------------|
-| [Getting started](getting-started.md) | Why to use the modules, how the pieces fit, and which adoption path to choose |
+1. [Run lint and tests](getting-started.md#try-the-go-fixture) and read the JSON result.
+2. [Raise the coverage requirement](getting-started.md#2-raise-the-coverage-requirement) and see what makes a job fail.
+3. [Run the precommit composite](getting-started.md#3-run-the-pull-request-composite) and find the individual results in the combined report.
+
+Ready to use your own project? [Check your application](../../README.md#run-your-first-check)
+or [choose a CI starter](../how-to-guides/use-complete-pipeline.md).
 
 ## Related sections
 
