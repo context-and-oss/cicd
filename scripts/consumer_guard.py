@@ -71,6 +71,10 @@ def dispatch(repo, candidate, ref):
 def inspect_run(repo, run_id, candidate, cases, ref):
     path = f"repos/{repo}/actions/runs/{run_id}"
     run = api(path)
+    # GitHub can still be populating the run metadata while it queues work.
+    # Poll the exact dispatch URL and validate the completed snapshot in full.
+    if run.get("status") in {"queued", "in_progress", "requested", "waiting", "pending"}:
+        return None
     expected = {"id": run_id, "run_attempt": 1, "event": "workflow_dispatch",
                 "head_branch": ref, "path": f".github/workflows/{WORKFLOW}",
                 "display_title": f"Exercise cicd {candidate}"}
@@ -79,8 +83,6 @@ def inspect_run(repo, run_id, candidate, cases, ref):
             or not isinstance(source, dict) or source.get("private") is not True
             or source.get("full_name") != repo):
         raise CheckError("unexpected run identity")
-    if run.get("status") in {"queued", "in_progress", "requested", "waiting", "pending"}:
-        return None
     if run.get("status") != "completed" or run.get("conclusion") != "success":
         raise CheckError("run did not succeed")
 

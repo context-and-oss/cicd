@@ -45,6 +45,23 @@ class RunVerification(unittest.TestCase):
         with patch.object(guard, "api", side_effect=[run, page]):
             return guard.inspect_run("example-org/example-three", 13, SHA, ["blue", "green"], "main")
 
+    def test_waits_for_final_metadata_on_the_same_dispatch(self):
+        target = {"Monorepo": TARGETS["Monorepo"]}
+        for title, expected in [("Exercise cicd " + SHA, "passed"),
+                                ("Release checks", "unexpected run identity")]:
+            with self.subTest(title=title):
+                queued = dict(successful_run(), status="queued", conclusion=None,
+                              display_title="Release checks")
+                final = dict(successful_run(), display_title=title)
+                responses = [{"workflow_run_id": 13}, queued, final, jobs()]
+                with patch.object(guard, "api", side_effect=responses) as api, \
+                        patch.object(guard.time, "sleep") as pause:
+                    verdicts = guard.exercise(OWNER, SHA, target)
+                self.assertEqual(verdicts, {"Monorepo": expected})
+                pause.assert_called_once()
+                self.assertEqual(api.call_args_list[1], api.call_args_list[2])
+                self.assertEqual(api.call_count, 4 if expected == "passed" else 3)
+
     def test_exact_run_and_matrix(self):
         self.assertEqual(self.inspect(successful_run(), jobs()), "passed")
         for field, value in {

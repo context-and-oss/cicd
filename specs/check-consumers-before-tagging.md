@@ -20,6 +20,11 @@ return a run ID, the first attempt must identify the requested candidate,
 and each expected exercise job must finish successfully. A skipped matrix
 can have a successful workflow conclusion.
 
+During rehearsal a run failed the identity check while active, then passed
+it on the same run ID after completion. The guard keeps polling that ID
+until the run finishes or the deadline expires. It verifies the complete
+identity before reading any jobs, so an incorrect final SHA still fails.
+
 The release summary uses fixed scenario names. A dedicated installation
 limits dispatch to the configured private repositories. Advisory rollout
 makes missing evidence visible while we measure run times and failures.
