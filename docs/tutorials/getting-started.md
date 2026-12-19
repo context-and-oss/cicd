@@ -17,7 +17,7 @@ Start Docker and open a Bash terminal. You'll need Git, the
 application**, get the release used in this walkthrough.
 
 ```bash
-git clone --depth 1 --branch v6.5.2 https://github.com/context-and-oss/cicd.git &&
+git clone --depth 1 --branch v6.5.3 https://github.com/context-and-oss/cicd.git &&
 cd cicd
 ```
 
