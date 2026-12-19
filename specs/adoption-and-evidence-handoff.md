@@ -12,6 +12,10 @@ release script and the pin check share the tutorial clone pattern. It matches
 the exact repository URL on the command line so a neighbouring example keeps
 its own version.
 
+The v7 upgrade notes distinguish the shipped defaults from the settings
+in copied callers. Link to the versioned changelog so a later release
+cannot move the instructions to a different set of changes.
+
 The navigation check in `scripts/repo_surface.py` starts at the front page.
 Valid links between isolated pages still leave a reader without a way in.
 

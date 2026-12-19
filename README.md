@@ -59,15 +59,14 @@ jq -e -s 'length == 1 and (.[0] | .passed == true and (.sources | length) > 0)' 
 
 **Look for `passed: true` and test counts for each required language.**
 Dagger can export a report even if tests fail or a tool couldn't run.
-The last line checks the verdict and requires tool results because v6.5.1
-can return a pass on an unrecognized tree. Review warnings and
-[check that tests ran](docs/reference/index.md#require-tests-to-run).
+The last line checks both the verdict and the presence of tool results.
+Review warnings and [check that tests ran](docs/reference/index.md#require-tests-to-run).
 
-**In the [unreleased source](CHANGELOG.md#unreleased)**, native quality fails
-on absent language markers or no confirmed tests. The CI starters also
+**[Upgrading to v7](CHANGELOG.md#v700)** — Native quality fails if it finds
+no supported language or cannot confirm that tests ran. The CI starters
 [compare coverage automatically](docs/how-to-guides/use-complete-pipeline.md#coverage-baseline-and-enforcement)
-after a successful measured push. Use matching workflow and module releases
-before relying on those defaults.
+after a successful measured push to the default branch. Update copied
+callers as well as workflow and module pins.
 
 The module chooses tools by looking for these files in your project.
 
@@ -102,8 +101,8 @@ or pass `--artifact` to [a local run](docs/how-to-guides/use-complete-pipeline.m
 
 [Verify the build before deployment](docs/how-to-guides/build-once.md).
 [Application mode for monorepos](docs/reference/commit-monorepo.md) has narrower
-scope. The unreleased source adds app inventories and dependency licence
-checks for Node and .NET. Keep the repository dependency vulnerability check.
+scope. It inventories Node and .NET dependencies for the selected application
+and checks their licences. Keep the repository dependency vulnerability check.
 
 ### Availability and source access
 

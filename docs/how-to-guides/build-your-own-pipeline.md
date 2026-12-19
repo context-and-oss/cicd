@@ -135,9 +135,8 @@ shape as the existing modules. At minimum, include:
 Use `cross-cutting/evidence` to wrap several evidence files into one audit
 directory with `combined-evidence.json`, `findings.sarif`, and `sbom.cdx.json`.
 The example always supplies three checks. If you select checks dynamically,
-reject a missing required input or an empty list before calling `Wrap`. The
-working source rejects empty and entirely skipped runs. On v6.5.1 an empty
-list can still produce `passed: true`. Inspect the
+reject a missing required input or an empty list before calling `Wrap`. In v7,
+`Wrap` rejects empty and entirely skipped runs. Inspect the
 [verdict and scope](../reference/index.md#read-a-verdict) together.
 
 ### The version rule

@@ -34,7 +34,7 @@ jq '{passed, outcome, errors, warnings, coverageRatchet,
 | `SKIPPED`, missing outcome, or a zero count | Inspect `warnings`, `examined.partial`, `omitted` and `concerns/index.json` → `notAnswered`. An absent outcome means the producer supplied no outcome. |
 | Coverage never blocks | Check `coverageByLanguage`, `coverageBaselineByLanguage` and `coverageRatchet`. [Seed the baseline](../how-to-guides/use-complete-pipeline.md#coverage-baseline-and-enforcement) and test a deliberate drop. |
 
-In the unreleased source the job summary shows a Duration column when
+The job summary shows a Duration column when
 at least one source reports a time. `sources[].durationMs` measures wall
 time in milliseconds. Zero means less than a millisecond. An omitted
 value appears as “not measured”. A skipped tool may have timed its
@@ -54,13 +54,13 @@ The combined findings list is capped at 1,000. Use `findingsCount` for the
 reported total, `concerns/` for the breakdown and `parts/index.json` to locate
 individual envelopes. [Extract a native report](../../src/cross-cutting/report/README.md)
 from a part that carries it. In custom pipelines, supply every required part to
-`evidence wrap` and check for missing inputs before aggregation. In the unreleased
-source, an empty or entirely skipped set fails. A successful optional check
+`evidence wrap` and check for missing inputs before aggregation. In v7,
+an empty or entirely skipped set fails. A successful optional check
 cannot tell you whether another required part went missing.
 
 ### Require tests to run
 
-The unreleased native check fails if detection finds no supported language,
+The native check fails if detection finds no supported language,
 or a native runner cannot confirm at least one executed test. This also applies
 at `--fail-on NONE`. Use the applicable modules individually on docs-only trees.
 A caller-supplied command can have a custom output format. Explicit counts
@@ -137,7 +137,7 @@ merge is fail-dominant. SBOMs appear under the envelope key
 
 | Workflow | Input | Default | Notes |
 |----------|-------|---------|-------|
-| `precommit.yml`, `commit.yml` | `prepare-cmd`, `prepare-language` | — | [Prepare once](../how-to-guides/build-once.md#configure-shared-preparation) for `node` or `dotnet` with an explicit image and test command or legs. Precommit support is unreleased |
+| `precommit.yml`, `commit.yml` | `prepare-cmd`, `prepare-language` | — | [Prepare once](../how-to-guides/build-once.md#configure-shared-preparation) for `node` or `dotnet` with an explicit image and test command or legs. Precommit support starts in v7 |
 | `precommit.yml`, `commit.yml` | `prepare-test-label` | — | Required with preparation and `test-legs`. Select one matching language and image |
 | `precommit.yml` | `test-cmd` | — | enables witnessed BYO test execution |
 | `precommit.yml` | `test-legs` | — | witnessed BYO test execution, one leg per language (JSON array); excludes `test-cmd` |
@@ -158,9 +158,9 @@ merge is fail-dominant. SBOMs appear under the envelope key
 | `commit.yml` | `coverage-tolerance` | `1.0` | allowed pct-point drop; only used with `coverage-gate` |
 | `commit.yml` | `toolchain-image`, `fail-on`, DT vars | — | as above |
 
-**The defaults above describe the working source.** In v6.5.1 commit lookup
-was opt-in, native tests lacked comparison, and the precommit starter excluded
-main pushes. See the [upgrade notes](../../CHANGELOG.md#unreleased).
+**Upgrading from v6?** The [v7 defaults](../../CHANGELOG.md#v700) enable
+coverage comparison for native tests and caller-supplied reports. Include
+default-branch pushes in the precommit caller so it can seed its baseline.
 
 GitHub Actions looks back through up to 30 successful default-branch pushes
 of the same caller and selects an earlier retained measurement for this job

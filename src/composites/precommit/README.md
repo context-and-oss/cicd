@@ -3,7 +3,7 @@
 Wires `stage-2` (quality, security, risk, plus the opt-in change-intent gate) with evidence aggregation, a rendered PR comment and optional Teams delivery. GitHub/ADO comment posting belongs to the caller.
 This is the entry point for running the complete pre-commit pipeline in CI.
 
-In the unreleased source, [prepare once](../../../docs/how-to-guides/build-once.md#configure-shared-preparation)
+In v7 you can [prepare once](../../../docs/how-to-guides/build-once.md#configure-shared-preparation)
 with `--prepare-cmd`, `--prepare-language` and `--toolchain-image`.
 Use `--test-cmd` or select one matching leg with `--prepare-test-label`.
 An existing caller-supplied container excludes command preparation.

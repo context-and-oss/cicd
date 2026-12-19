@@ -5,10 +5,10 @@ Each app has its own caller workflow and GitHub run. The caller lists the
 paths and commands for a Node app, a .NET app or both. Regular callers of
 `commit.yml` retain repository mode.
 
-**Check the release before rollout.** The [working source](../../CHANGELOG.md#unreleased)
-adds application inventories, licence checks and automatic coverage comparison.
-On v6.5.1 these dependency checks are skipped and the bundle has no SBOM.
-Keep the repository dependency vulnerability check on both versions.
+**[New in v7](../../CHANGELOG.md#v700)** — Application mode adds a scoped
+dependency inventory, licence checks and automatic coverage comparison.
+Keep the repository dependency vulnerability check. Application mode
+does not assess dependencies for vulnerabilities.
 A passing app run covers the work recorded for that application.
 
 Independent, self-contained app folders can use the ordinary commit module with
@@ -17,8 +17,7 @@ The reusable `commit.yml` currently hardcodes `--src .`; it does not yet expose
 an app-folder input. Do not assume four calls to it automatically scope four apps.
 
 Copy the [caller template](../../templates/github-actions/commit-monorepo.yml)
-once per app. Use a release containing the new workflow and application inputs;
-the repository release process updates template and module pins together.
+once per app. Keep the workflow and application module on the same release.
 
 ## Inputs and execution
 

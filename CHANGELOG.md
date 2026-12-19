@@ -4,7 +4,23 @@ See [GitHub Releases](https://github.com/context-and-oss/cicd/releases) for
 the release notes for each tag. This page highlights changes that affect
 adoption, upgrades and evidence readers.
 
-## Unreleased
+## v7.0.0
+
+### Upgrading from v6
+
+Update both the workflow and module pins. Merge the changes into any copied
+GitHub callers, Azure templates and local runners. A version bump alone
+leaves copied triggers and permissions unchanged.
+
+- If a docs-only repository used a passing quality run with no detected
+  project, select the checks that apply to its files instead.
+- Allow each workflow to read previous builds and artifacts. Seed its
+  coverage baseline with a successful measured default-branch run. Then
+  [verify the gate](docs/how-to-guides/use-complete-pipeline.md#coverage-baseline-and-enforcement)
+  by lowering coverage by more than one percentage point.
+- Keep any absolute coverage minimum and repository-wide dependency checks.
+
+### Changes
 
 - [Precommit preparation](docs/how-to-guides/build-once.md#configure-shared-preparation)
   now shares a Node or .NET workspace with lint and one selected test.
@@ -40,10 +56,6 @@ adoption, upgrades and evidence readers.
 - [Getting started](docs/tutorials/getting-started.md) demonstrates a passing
   check and a deliberate coverage failure. The [setup guide](docs/how-to-guides/use-complete-pipeline.md)
   includes a rollout check for each platform.
-
-These changes are in the working source. A caller pinned to a released workflow
-keeps that version's behaviour. For copied Azure or local runners, review and
-merge template changes as well as updating module pins.
 
 ## v6.1.0 through v6.5.0
 

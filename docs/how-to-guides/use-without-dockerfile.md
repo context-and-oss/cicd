@@ -378,7 +378,7 @@ The ratchet compares measured coverage against a **baseline**: an evidence
 artifact from a successful default-branch run of the **same caller workflow**.
 Precommit selects `precommit-evidence-*`; commit selects `commit-evidence-*`.
 The updated precommit starter includes default-branch pushes so each caller
-seeds its own baseline. This requires the [new workflow and module versions](../../CHANGELOG.md#unreleased).
+seeds its own baseline. Use the [v7 workflows and modules](../../CHANGELOG.md#v700) together.
 For rollout and the Azure equivalent, follow the
 [verification steps](use-complete-pipeline.md#coverage-baseline-and-enforcement).
 There is no file to commit to your repo — the workflow fetches the artifact
