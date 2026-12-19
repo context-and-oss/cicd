@@ -756,6 +756,41 @@ class PinConsistencyTests(FixtureTestCase):
             line = pat.sub(repl.format(v="9.9.9"), line)
         self.assertEqual("uses: context-and-oss/cicd/.github/actions/install-dagger@v9.9.9", line)
 
+    def test_tutorial_clone_pin_is_checked_and_rewritten(self) -> None:
+        line = "git clone --depth 1 --branch v0.2.0 https://github.com/context-and-oss/cicd.git &&"
+        self.fx.write("docs/index.md", "# Tutorial\n\n" + line + "\n")
+        problems = check_pin_consistency(self.fx.load())
+        self.assertIn("  docs/index.md:3  ->  v0.2.0", problems)
+        for pat, repl in PIN_REWRITE_PATTERNS:
+            line = pat.sub(repl.format(v=FIXTURE_VERSION), line)
+        self.assertEqual(
+            f"git clone --depth 1 --branch v{FIXTURE_VERSION} https://github.com/context-and-oss/cicd.git &&",
+            line,
+        )
+        self.fx.write("docs/index.md", line + "\n")
+        self.assertEqual([], check_pin_consistency(self.fx.load()))
+        self.assertEqual([], check_cicd_refs_are_versions(self.fx.load()))
+
+    def test_tutorial_clone_rejects_moving_branches(self) -> None:
+        self.fx.append("docs/index.md", "\ngit clone --branch main https://github.com/context-and-oss/cicd.git\n")
+        self.assertProblem(check_cicd_refs_are_versions(self.fx.load()), "docs/index.md", "main")
+
+    def test_other_clone_targets_and_partial_versions_are_never_rewritten(self) -> None:
+        text = (
+            "git clone --branch v1.2.3 https://github.com/example-org/cicd.git\n"
+            "git clone --branch v1.2.3 https://github.com/context-and-oss/cicd-examples.git\n"
+            "git clone --branch v1.2.3-rc1 https://github.com/context-and-oss/cicd.git\n"
+        )
+        self.fx.append("docs/index.md", "\n" + text)
+        self.assertEqual([], check_pin_consistency(self.fx.load()))
+        problems = check_cicd_refs_are_versions(self.fx.load())
+        self.assertEqual(1, len(problems), problems)
+        self.assertIn("v1.2.3-rc1", problems[0])
+        after = text
+        for pat, repl in PIN_REWRITE_PATTERNS:
+            after = pat.sub(repl.format(v="9.9.9"), after)
+        self.assertEqual(text, after)
+
     def test_stale_ado_repository_resource_pin_is_named(self) -> None:
         self.fx.append(
             "docs/index.md",

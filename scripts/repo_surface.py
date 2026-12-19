@@ -74,6 +74,7 @@ INVENTORY_FILENAME = "repo-inventory.json"
 # Scoped to context-and-oss/cicd so unrelated examples (`shared-models@v1.2.3` in a
 # consumer snippet) are left alone.
 #
+#   git clone --depth 1 --branch v<X.Y.Z> <cicd URL>           tutorial checkout
 #   github.com/context-and-oss/cicd/<path>@v<X.Y.Z>             module reference
 #   context-and-oss/cicd/.github/workflows/<file>.yml@v<X.Y.Z>  reusable workflow ref
 #   context-and-oss/cicd/.github/actions/<name>@v<X.Y.Z>        composite action ref
@@ -88,7 +89,15 @@ ADO_RESOURCE_PIN_PREFIX = (
     r"(?:[ \t]*(?:(?:endpoint|type):[^\n]*|#[^\n]*)?[ \t]*\n)*"
     r"[ \t]*ref:[ \t]*[\"']?refs/tags/v)"
 )
+# The tutorial uses a shallow HTTPS clone. Match the repository on the same
+# line before touching its tag. A version prefix of a prerelease must stay put.
+CLONE_BRANCH = r"(?m:^[ \t]*git[ \t]+clone[ \t]+(?:--depth[ \t]+\d+[ \t]+)?--branch[ \t]+)"
+CLONE_TARGET = r"[ \t]+https://github\.com/context-and-oss/cicd(?:\.git)?(?=\s|$)"
+CLONE_PIN_PREFIX = CLONE_BRANCH + r"v(?=\d+\.\d+\.\d+" + CLONE_TARGET + ")"
+CLONE_REF_RE = re.compile(CLONE_BRANCH + r"(?P<ref>\S+)" + CLONE_TARGET)
+
 PIN_REWRITE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile("(" + CLONE_PIN_PREFIX + r")\d+\.\d+\.\d+"), r"\g<1>{v}"),
     (re.compile("(" + ADO_RESOURCE_PIN_PREFIX + r")\d+\.\d+\.\d+"), r"\g<1>{v}"),
     (re.compile(r"(github\.com/context-and-oss/cicd/[A-Za-z0-9/_\-]+@v)\d+\.\d+\.\d+"), r"\g<1>{v}"),
     (re.compile(r"(context-and-oss/cicd/\.github/workflows/[A-Za-z0-9_\-]+\.yml@v)\d+\.\d+\.\d+"), r"\g<1>{v}"),
@@ -100,7 +109,7 @@ VERSION_SCAN = re.compile(
     r"(?:(?:github\.com/context-and-oss/cicd/[A-Za-z0-9/_\-]+"
     r"|context-and-oss/cicd/\.github/workflows/[A-Za-z0-9_\-]+\.yml"
     r"|context-and-oss/cicd/\.github/actions/[A-Za-z0-9_\-]+)@v|"
-    + ADO_RESOURCE_PIN_PREFIX + r")(\d+\.\d+\.\d+)"
+    + ADO_RESOURCE_PIN_PREFIX + "|" + CLONE_PIN_PREFIX + r")(\d+\.\d+\.\d+)"
 )
 
 def version_pins(text: str) -> list[tuple[str, int]]:
@@ -1989,10 +1998,9 @@ def check_cross_module_develop(inv: Inventory) -> list[str]:
 
 
 # --- a ref that is not a version is a pin nothing checks ---------------------
-# Every pin mechanism in this file keys on `@v<X.Y.Z>`: VERSION_SCAN (skew),
-# CICD_PIN_PATTERNS (the release bumper's rewrite), and DAGGER_CALL_RE
-# (command-exists). A ref in any other shape matches none of them, so it is not
-# reported as wrong — it is not seen at all, and three checks go quiet together.
+# The module checks expect `@v<X.Y.Z>` and the tutorial clone expects
+# `--branch v<X.Y.Z>`. A moving branch escapes both the version comparison
+# and the release rewrite. Check the ref itself before comparing versions.
 #
 # v3.8.4 shipped `.github/workflows/dast.yml` pinned to
 # `github.com/context-and-oss/cicd/src/composites/dast@fix/dast-evidence-write` at
@@ -2027,6 +2035,12 @@ def check_cicd_refs_are_versions(inv: Inventory) -> list[str]:
         if not _readable(path):
             continue  # check_declared_paths_exist owns a missing file
         for lineno, line in enumerate(path.read_text().splitlines(), 1):
+            clone = CLONE_REF_RE.match(line)
+            if clone and not _VERSION_REF_RE.fullmatch(clone.group("ref")):
+                problems.append(
+                    f"{rel}:{lineno}  cicd clone ref {clone.group('ref')} is not a version pin. "
+                    "Use --branch vX.Y.Z so the tutorial follows the release."
+                )
             for hit in _CICD_REF_RE.finditer(line):
                 ref = hit.group("ref")
                 if _VERSION_REF_RE.match(ref):
