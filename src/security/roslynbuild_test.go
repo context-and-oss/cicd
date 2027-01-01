@@ -13,6 +13,55 @@ import (
 	"testing"
 )
 
+// Exercise the real MSBuild import without installing a JavaScript SDK or
+// contacting a package registry. A referenced web project can opt out of
+// building its assets while the SDK still defaults its npm install to true.
+func TestRoslynReferencedWebProject(t *testing.T) {
+	dotnet, err := exec.LookPath("dotnet")
+	if err != nil {
+		t.Skip("requires a local .NET SDK")
+	}
+	dir := t.TempDir()
+	t.Setenv("DOTNET_CLI_HOME", dir)
+	t.Setenv("DOTNET_NOLOGO", "1")
+	t.Setenv("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
+	t.Setenv("DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE", "1")
+	targets := filepath.Join(dir, "scan.targets")
+	if err := os.WriteFile(targets, []byte(roslynTargets), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const project = `<Project>
+  <PropertyGroup>
+    <ShouldRunNpmInstall>true</ShouldRunNpmInstall>
+    <ShouldRunBuildScript>%s</ShouldRunBuildScript>
+  </PropertyGroup>
+  <Import Project="$(MSBuildToolsPath)/Microsoft.Common.targets" />
+  <Target Name="Verify">
+    <Error Condition="'$(ShouldRunNpmInstall)' != '%s'" Text="Unexpected install flag: $(ShouldRunNpmInstall)" />
+    <Error Condition="'$(ShouldRunBuildScript)' != '%s'" Text="Build preference changed" />
+  </Target>
+</Project>`
+	for _, tc := range []struct{ file, build, install string }{
+		{"Disabled.esproj", "false", "false"},
+		{"Enabled.esproj", "true", "true"},
+		{"Unspecified.esproj", "", "true"},
+		{"Library.csproj", "false", "true"},
+		{"Library.vbproj", "false", "true"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			xml := fmt.Sprintf(project, tc.build, tc.install, tc.build)
+			if err := os.WriteFile(filepath.Join(dir, tc.file), []byte(xml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(dotnet, "msbuild", tc.file, "-t:Verify", "-nodeReuse:false", "-p:CustomAfterMicrosoftCommonTargets="+targets)
+			cmd.Dir = dir
+			if data, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("evaluate project: %v\n%s", err, data)
+			}
+		})
+	}
+}
+
 // A successful compile alone cannot show whether conditional files were
 // included. Compare actual compiler inputs on two independent, clean trees.
 func TestRoslynTraversalMatchesDirectBuild(t *testing.T) {
