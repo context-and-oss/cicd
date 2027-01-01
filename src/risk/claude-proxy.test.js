@@ -113,7 +113,10 @@ async function waitFor(pred, ms = 5000) {
 test("refuses to start without a token, with a short one, or with a CLI that cannot disable its tools", async () => {
   const box = sandbox();
   for (const env of [{ CICD_RISK_PROXY_TOKEN: undefined }, { CICD_RISK_PROXY_TOKEN: "short" }]) {
-    await assert.rejects(startProxy(box, { env }), (e) => e.code === 1 && /CICD_RISK_PROXY_TOKEN/.test(e.stderr));
+    await assert.rejects(
+      startProxy(box, { env }),
+      (e) => e.code === 1 && e.stderr.includes("--llm-token env://CICD_RISK_PROXY_TOKEN"),
+    );
   }
   await assert.rejects(
     startProxy(box, { env: { FAKE_CLAUDE_HELP: "old" } }),

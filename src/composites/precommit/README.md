@@ -38,7 +38,7 @@ dagger -m github.com/context-and-oss/cicd/src/composites/precommit@v8.0.0 call r
 jq -e -s 'length == 1 and .[0].passed == true' ./audit-evidence/combined-evidence.json >/dev/null || exit 1
 ```
 
-Optional Teams delivery uses `--teams-webhook=env:TEAMS_WEBHOOK`; omit it when
+Optional Teams delivery uses `--teams-webhook=env://TEAMS_WEBHOOK`; omit it when
 not configured. A pass is not proof of clean or full-scope analysis: retain
 warnings, errors, suppressions, per-source outcomes and examined-scope metadata.
 

@@ -303,9 +303,9 @@ jobs:
           [[ -z "$ARCHIVE_GITLEAKS_CONFIG" ]] || extra+=(--archive-gitleaks-config "$ARCHIVE_GITLEAKS_CONFIG")
           [[ -z "$ARCHIVE_GITLEAKS_IGNORE" ]] || extra+=(--archive-gitleaks-ignore "$ARCHIVE_GITLEAKS_IGNORE")
           [[ -z "$TOOLCHAIN_IMAGE" ]] || extra+=(--toolchain-image "$TOOLCHAIN_IMAGE")
-          [[ -z "$NPM_FEED_TOKEN" ]] || extra+=(--npm-token env:NPM_FEED_TOKEN)
+          [[ -z "$NPM_FEED_TOKEN" ]] || extra+=(--npm-token env://NPM_FEED_TOKEN)
           [[ -z "$NPM_FEED_ROUTING" ]] || extra+=(--npm-feed-routing "$NPM_FEED_ROUTING")
-          [[ -z "$NUGET_FEED_TOKEN" ]] || extra+=(--nuget-token env:NUGET_FEED_TOKEN)
+          [[ -z "$NUGET_FEED_TOKEN" ]] || extra+=(--nuget-token env://NUGET_FEED_TOKEN)
           # Licence allowances and exclusions: one flag per entry, like
           # --source-paths above. Relying on the CLI to split a comma-separated
           # value would make the policy depend on argument parsing we do not

@@ -19,7 +19,7 @@ ship green:
     self-hosted one). No shipped template writes one any more; the rule stays
     so the next one that does cannot ship without the clearing step;
   * a `--token`/`--webhook`/`--api-key` flag given a literal or a macro instead
-    of the `env:NAME` form, i.e. a secret on a command line;
+    of the `env://NAME` form, i.e. a secret on a command line;
   * a reference to a removed surface (`run-archive`, `commit-archive`) in prose
     or in a command, telling a consumer to use something ADR-005 deleted.
 
@@ -48,7 +48,7 @@ clean, so callers can aggregate):
   check_removed_surfaces       no reference to a removed archive surface
   check_dagger_invocations     each composite call uses its supported entry
                                point with the flags the pipeline depends on
-  check_secret_flags           every secret-bearing flag uses `env:NAME`, and
+  check_secret_flags           every secret-bearing flag uses `env://NAME`, and
                                NAME is declared in that step's `env:` mapping
   check_value_interpolation    no consumer-supplied `$(VAR)` macro is spliced
                                into a bash body
@@ -139,10 +139,10 @@ SECRET_FLAG = re.compile(r"--[a-z0-9-]*(?:token|webhook|api-key|apikey|password|
 # An environment variable name that holds a credential.
 SECRET_ENV_NAME = re.compile(r"(?:TOKEN|SECRET|PASSWORD|WEBHOOK|API_?KEY|ACCESSTOKEN)")
 
-# The only accepted shape for a secret flag's value: Dagger's `env:NAME` form.
+# The only accepted shape for a secret flag's value: Dagger's `env://NAME` form.
 # Leading quotes are tolerated; a trailing `)` from a bash array append is not
 # part of the name.
-ENV_SECRET_REF = re.compile(r"""^["']?env:(?P<name>[A-Za-z_][A-Za-z0-9_]*)""")
+ENV_SECRET_REF = re.compile(r"""^["']?env://(?P<name>[A-Za-z_][A-Za-z0-9_]*)""")
 
 # `dagger [flags] -m github.com/context-and-oss/cicd/<path>@vX.Y.Z call <cmd>`
 COMPOSITE_CALL = re.compile(
@@ -942,7 +942,7 @@ def check_container_shape_flags(ts: TemplateSet) -> list[str]:
 
 
 def check_secret_flags(ts: TemplateSet) -> list[str]:
-    """A credential reaches a Dagger flag as `env:NAME`, never as a value."""
+    """A credential reaches a Dagger flag as `env://NAME`, never as a value."""
     problems = []
     for t in ts.templates:
         for position, step, body in _bash_bodies(t):
@@ -953,20 +953,20 @@ def check_secret_flags(ts: TemplateSet) -> list[str]:
                     tail = line[match.end() :].lstrip()
                     # The flag may sit inside a bash array append, so the token
                     # can carry surrounding quotes and a closing paren:
-                    #   extra+=(--npm-token env:NPM_FEED_TOKEN)
+                    #   extra+=(--npm-token env://NPM_FEED_TOKEN)
                     token = tail.split()[0] if tail else ""
                     env_ref = ENV_SECRET_REF.match(token)
                     if env_ref is None:
                         problems.append(
                             f"{t.rel}  step {position} passes {flag} as "
                             f"{token.rstrip(')') !r} — a credential must be handed to "
-                            f"Dagger as `env:NAME` so it never appears on a command line"
+                            f"Dagger as `env://NAME` so it never appears on a command line"
                         )
                         continue
                     name = env_ref.group("name")
                     if name not in env:
                         problems.append(
-                            f"{t.rel}  step {position} passes {flag} env:{name} but the "
+                            f"{t.rel}  step {position} passes {flag} env://{name} but the "
                             f"step's env: mapping does not declare {name} — Dagger would "
                             f"read an unset variable and the secret would be empty"
                         )

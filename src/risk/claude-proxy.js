@@ -8,7 +8,7 @@
 //   export CICD_RISK_PROXY_TOKEN="$(openssl rand -hex 32)"
 //   node claude-proxy.js [--port 4000]
 //   dagger -m <risk> call scan --source . --use-claude-cli \
-//     --llm-token env:CICD_RISK_PROXY_TOKEN export --path .
+//     --llm-token env://CICD_RISK_PROXY_TOKEN export --path .
 //
 // Loopback is not isolation: any process of any OS user on this machine, and any
 // web page the browser opens, can reach 127.0.0.1. So every request must carry
@@ -106,7 +106,7 @@ function readToken() {
       `claude-proxy: refusing to start: ${TOKEN_ENV} must hold a random token of at least ` +
         `${MIN_TOKEN_LENGTH} characters with no whitespace.\n` +
         `  export ${TOKEN_ENV}="$(openssl rand -hex 32)"\n` +
-        `then start the proxy, and pass --llm-token env:${TOKEN_ENV} to the scan from a shell that has it.\n`,
+        `then start the proxy, and pass --llm-token env://${TOKEN_ENV} to the scan from a shell that has it.\n`,
     );
     process.exit(1);
   }

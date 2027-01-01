@@ -322,7 +322,7 @@ rendering check only — do not read `dagger functions` as protocol proof.
 `scripts/check-ado-templates.py` (`make check-ado-templates`) parses every active
 ADO template under ADO's YAML subset and checks what it does: the unified `run`
 invocation with the flags the pipeline needs, credentials handed to Dagger as
-`env:NAME`, any credential written to `~/.git-credentials` cleared again, and **no
+`env://NAME`, any credential written to `~/.git-credentials` cleared again, and **no
 consumer-supplied `$(VAR)` macro spliced into a bash body** — ADO expands macros
 before the shell parses the line, so `"$(VAR)"` is textual splicing, not quoting.
 Pass consumer values through the step's `env:` mapping and reference them as `"$VAR"`.

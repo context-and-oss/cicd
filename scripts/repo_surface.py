@@ -2459,7 +2459,7 @@ def _guard_condition(line: str) -> str | None:
     """The condition a shell conditional tests, or None if this is not one.
 
     Only the condition is returned, never the body: the one-liner
-    `if [ -n "$X" ]; then extra+=(--flag env:X); fi` mentions X twice, and a
+    `if [ -n "$X" ]; then extra+=(--flag env://X); fi` mentions X twice, and a
     naive substring search over the whole line therefore accepts a guard that
     tests something else entirely — the copy-paste this check exists to catch.
     """
@@ -2492,7 +2492,7 @@ def check_guarded_flags(inv: Inventory) -> list[str]:
 
     A guarded occurrence appends to a shell array from inside a conditional
     naming the same variable. The conditional is required and not merely the
-    array: an unconditional `extra+=(--flag env:NAME)` is the same defect one
+    array: an unconditional `extra+=(--flag env://NAME)` is the same defect one
     line over, and it is the shape a repair would most plausibly regress into.
     """
     if not inv.guarded_flags:

@@ -170,7 +170,7 @@ jobs:
       # verbatim. The pin gate above checks two static tokens in these files;
       # this checks what they do: they parse under ADO's YAML subset, call the
       # unified `run` with the flags the pipeline depends on, hand every
-      # credential to Dagger as `env:NAME`, never splice a consumer-supplied
+      # credential to Dagger as `env://NAME`, never splice a consumer-supplied
       # $(VAR) macro into a bash body (ADO expands macros before the shell
       # parses the line, so quoting cannot contain the value), and clear any
       # credential they write to ~/.git-credentials.

@@ -16,7 +16,7 @@ import (
 // Returns a directory with findings.json and decisions.json to commit to the repo.
 //
 // LLM mode (pick one):
-//   - --use-claude-cli --llm-token env:CICD_RISK_PROXY_TOKEN
+//   - --use-claude-cli --llm-token env://CICD_RISK_PROXY_TOKEN
 //     → connect to a locally running claude-proxy.js on port 4000. Uses your
 //     Claude CLI auth (subscription/OAuth, no API key needed). Start the proxy
 //     first with the same token — see the error message for the setup.
@@ -45,7 +45,7 @@ func (m *Risk) Scan(
 	// +default=2
 	maxLLMRetries int,
 	// Bearer token for the LLM endpoint, as a secret
-	// (--llm-token env:CICD_RISK_PROXY_TOKEN). Required with --use-claude-cli:
+	// (--llm-token env://CICD_RISK_PROXY_TOKEN). Required with --use-claude-cli:
 	// claude-proxy.js refuses every request without it. Optional with --llm-url.
 	// +optional
 	llmToken *dagger.Secret,
@@ -227,7 +227,7 @@ func (m *Risk) Report(ctx context.Context, source *dagger.Directory) (*dagger.Fi
 
 // Proxy exports the bundled claude-proxy.js.
 // Run this once to get the script, then keep it running alongside
-// dagger call scan --use-claude-cli --llm-token env:CICD_RISK_PROXY_TOKEN.
+// dagger call scan --use-claude-cli --llm-token env://CICD_RISK_PROXY_TOKEN.
 //
 // Usage:
 //

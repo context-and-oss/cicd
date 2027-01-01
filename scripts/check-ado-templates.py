@@ -16,7 +16,7 @@ validates what the templates actually *do*:
   5. INVOCATION     the composite call is the unified `run` with --src,
                     --fail-on and the repo triple; commit templates pass
                     --artifact
-  6. SECRET FLAGS   every --token/--webhook/--api-key flag uses `env:NAME`, and
+  6. SECRET FLAGS   every --token/--webhook/--api-key flag uses `env://NAME`, and
                     NAME is declared in that step's env: mapping
   7. INTERPOLATION  no consumer-supplied `$(VAR)` macro is spliced into a bash
                     body (ADO expands macros before the shell parses the line,

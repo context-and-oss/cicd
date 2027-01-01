@@ -714,7 +714,7 @@ jobs:
           # success and writing `unsupported protocol scheme ""` into a log
           # nobody reads. dast.yml has always carried this guard; commit and
           # precommit drifted without it. See src/notify/teamsdelivery.go.
-          if [ -n "${TEAMS_WEBHOOK:-}" ]; then extra+=(--teams-webhook env:TEAMS_WEBHOOK); fi
+          if [ -n "${TEAMS_WEBHOOK:-}" ]; then extra+=(--teams-webhook env://TEAMS_WEBHOOK); fi
           # Only pass a diff that holds a change set. The change-diff step sets
           # the file only then, and fails a pull request it could not scope;
           # an empty --diff used to stand in for both "nothing to scope" and
@@ -738,9 +738,9 @@ jobs:
             --run-id "${GITHUB_RUN_ID}" \
             --run-attempt "${GITHUB_RUN_ATTEMPT}" \
             --npm-feed-url "$NPM_FEED_URL" \
-            --npm-token env:NPM_FEED_TOKEN \
+            --npm-token env://NPM_FEED_TOKEN \
             --nuget-feed-url "$NUGET_FEED_URL" \
-            --nuget-token env:NUGET_FEED_TOKEN \
+            --nuget-token env://NUGET_FEED_TOKEN \
             "${extra[@]}" \
             export --path "$evidence_dir" || exit 1
           echo "evidence-path=$evidence_dir" >> "$GITHUB_OUTPUT"

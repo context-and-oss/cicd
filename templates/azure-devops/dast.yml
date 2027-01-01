@@ -483,7 +483,7 @@ steps:
       delivery=()
       case "${TEAMS_WEBHOOK:-}" in
         ''|'$('*) ;;
-        *) delivery+=(--teams-webhook env:TEAMS_WEBHOOK) ;;
+        *) delivery+=(--teams-webhook env://TEAMS_WEBHOOK) ;;
       esac
       # Name the run in the evidence: the build id, the job attempt, and — on
       # a pull request build, which scans a merge commit — the head commit.

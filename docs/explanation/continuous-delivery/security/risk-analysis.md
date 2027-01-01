@@ -106,7 +106,7 @@ The scan function supports three authentication modes — no vendor lock-in:
 
 | Mode | Flag | Auth |
 | ---- | ---- | ---- |
-| Claude CLI proxy | `--use-claude-cli --llm-token env:CICD_RISK_PROXY_TOKEN` | CLI subscription (no API key); the local proxy only answers requests carrying its token |
+| Claude CLI proxy | `--use-claude-cli --llm-token env://CICD_RISK_PROXY_TOKEN` | CLI subscription (no API key); the local proxy only answers requests carrying its token |
 | OpenAI-compatible gateway | `--llm-url http://host:port` (optional `--llm-token`) | Gateway-specific |
 | Native `dag.LLM()` | _(neither flag)_ | `ANTHROPIC_API_KEY` env var |
 
