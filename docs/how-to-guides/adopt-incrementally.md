@@ -55,13 +55,13 @@ On GitHub Actions, add this job under `jobs:` in your existing workflow.
       - uses: actions/checkout@v4
       - name: Install Dagger
         # Checksum-verified download, no `curl install.sh | sh`.
-        uses: context-and-oss/cicd/.github/actions/install-dagger@v7.0.0
+        uses: context-and-oss/cicd/.github/actions/install-dagger@v8.0.0
         with:
           version: 1.0.1
       - name: cicd security scan (shadow)
         run: |
           rm -f ./evidence-security.json
-          dagger -m github.com/context-and-oss/cicd/src/security@v7.0.0 call scan-source \
+          dagger -m github.com/context-and-oss/cicd/src/security@v8.0.0 call scan-source \
             --src . --fail-on HIGH \
             --commit-sha "$GITHUB_SHA" \
             --branch "$GITHUB_REF_NAME" \
@@ -83,7 +83,7 @@ under `steps:` in your pipeline.
   - bash: |
       set -euo pipefail
       rm -f ./evidence-security.json
-      dagger -m github.com/context-and-oss/cicd/src/security@v7.0.0 call scan-source \
+      dagger -m github.com/context-and-oss/cicd/src/security@v8.0.0 call scan-source \
         --src . --fail-on HIGH \
         --commit-sha "$(Build.SourceVersion)" \
         --branch "$BUILD_SOURCEBRANCHNAME" \
