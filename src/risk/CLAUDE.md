@@ -46,7 +46,7 @@ install and authenticate a supported Claude CLI; start the proxy separately
 and wait for readiness before scanning with the same token environment.
 
 ```sh
-(cd src/risk && dagger develop)   # once, generates internal SDK
+bash scripts/ci/dagger-develop.sh src/risk   # once, generates internal SDK
 
 # Validate (no risk files — passes with warning)
 dagger -m ./src/risk call validate \
@@ -98,7 +98,7 @@ The `-tags unit_test` flag excludes the three dagger-dependent files (`scan.go`,
 `scanner_native.go`) that import `internal/dagger` — the generated SDK panics outside a Dagger
 session. Pure helper functions (parsing, scoring, rendering) are tested without Dagger.
 
-Requires `dagger develop` to have been run first (generates `internal/dagger/`).
+Requires `bash scripts/ci/dagger-develop.sh src/risk` to have been run first (generates `internal/dagger/`).
 
 `collect_test.go` runs the production collector script with `sh` and `git`;
 `claude_proxy_client_test.go` starts `claude-proxy.js` with `node`. Both tools

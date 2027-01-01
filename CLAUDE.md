@@ -172,12 +172,12 @@ per-module test list to `Makefile` or `.github/workflows/ci.yml`.
 
 It fails locally in one situation that is not a defect in your change, and
 the failure is loud rather than silent, so this is a papercut and not a
-doctrine breach. `dagger develop` writes a gitignored `dagger.gen.go` into
+doctrine breach. `scripts/ci/dagger-develop.sh` writes a gitignored `dagger.gen.go` into
 the module directory; that file is **untagged** and dispatches to the entry
 methods, which `-tags unit_test` excludes — so with the SDK present the
 tagged build cannot compile and the suite stops at `undefined: Dast` (or
 `Build`, or `Quality`). CI never sees it: `lint-repo` runs the runner on a
-clean checkout, and `module-test` runs `dagger develop` in a different job.
+clean checkout, and `module-test` runs `scripts/ci/dagger-develop.sh` in a different job.
 Delete the generated SDK from that module directory to run the suite again.
 Moving the entry struct into an untagged file is **not** the fix — measured
 on `src/composites/dast`, the error simply moves to
@@ -211,7 +211,7 @@ make develop-all
 
 ### Test a single module locally
 ```
-dagger develop    # run once in the module dir to generate the SDK
+bash scripts/ci/dagger-develop.sh src/quality    # from the repository root
 
 # quality module
 dagger -m ./src/quality call check \
@@ -266,7 +266,7 @@ dagger -m ./src/composites/commit call run \
 ## Adding a new module
 
 1. Create the directory under `src/` (e.g. `src/quality/`, `src/cross-cutting/<name>/`).
-2. `cd src/<name> && dagger init --name <name> --sdk go`
+2. Create a `dagger.json` matching the Go SDK and API version in `src/quality/dagger.json`. Set the module name and declare its dependencies.
 3. Copy `src/internal/evidence/schema.go` → `src/<name>/schema.go`
 4. Implement `main.go` — evidence-producing checks return `(*dagger.File, error)` containing an envelope. Resource, aggregate, packaging and rendering functions retain their declared container/directory/transport contracts; see the architecture rules above.
 5. Add the module to `scripts/repo-inventory.json` — the single defended manifest. `modules` drives the `Makefile`'s `MODULES`/`SYNCED_MODULES`/`CONTRACT_STEPS` and the release module load, and `check-surface` fails on a `dagger.json` on disk that the manifest does not declare. If the module ships a `README.md`/`CLAUDE.md`, declare it under `active_surfaces.module_docs` too, or the undeclared-document check fails.
@@ -301,7 +301,7 @@ covered only when the aggregate includes its dependency and expected result.
 Everything after `lint-repo` runs in parallel, including the composite smokes.
 They used to `needs: module-test`, which passed no artifact and granted no
 ordering either job relied on — each composite does its own checkout, its own
-`dagger develop` and its own engine — so it only made a PR pay module-test's
+`scripts/ci/dagger-develop.sh` and its own engine — so it only made a PR pay module-test's
 slowest cell before the first composite container started. `ci` still `needs:`
 all of them, so what a green tick means is unchanged; a PR with a red module
 cell now burns the composite jobs' compute rather than skipping them, which is

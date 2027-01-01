@@ -34,7 +34,7 @@ Local inspection only, from an authorized checkout's root; for CI use the
 `check` and `test` envelope.
 
 ```sh
-(cd src/quality && dagger develop)   # once, to generate SDK
+bash scripts/ci/dagger-develop.sh src/quality   # once, to generate SDK
 dagger -m ./src/quality call check \
   --src ./testdata/go-app \
   --commit-sha local --branch main --repo-url https://example.com \

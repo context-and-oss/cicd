@@ -92,16 +92,10 @@ trailing separator Dagger appends is the only thing distinguishing them. A
 listing cicd could not take is a warning and not an error: the scan is
 unaffected, and only cicd's ability to describe it is.
 
-This repository now uses the mechanism on itself. `.trivyignore` is deleted and
-its one entry, plus the MEDIUM sibling that arrived with it, are two lines of a
-single `--vuln-accept` value in `.github/workflows/dogfood-precommit.yml`. Both are otel
-log exporters at v0.16.0 that Dagger's codegen writes into every module's
-`go.mod` as a `replace` line and rewrites on every `dagger develop` — measured in
-CAPS-058: v0.20.0 compiles and vets clean, and the next codegen run reverted it,
-so a committed bump would make `go.mod` advertise a version the runtime does not
-use. The removal condition is a `DAGGER_VERSION` bump whose codegen emits
-otel >= 1.43.0, and the mechanism now enforces it: when that lands, both
-acceptances go UNUSED and the dogfood run says so.
+Dagger 0.x used to restore four OpenTelemetry overrides during SDK
+generation. This forced the repository to document the affected packages
+as accepted risks. Dagger 1.0.1 allows the modules to keep patched versions.
+Both self-checks now run without the four OpenTelemetry acceptances.
 
 See [specs/accept-a-vulnerability-in-the-open.md](../../specs/accept-a-vulnerability-in-the-open.md).
 

@@ -117,7 +117,7 @@ For CI, use the [fresh export-and-verdict recipe](README.md#usage); output
 success alone does not enforce the gate.
 
 ```sh
-(cd src/composites/commit && dagger develop)   # once
+bash scripts/ci/dagger-develop.sh src/composites/commit   # once
 
 # container shape (has a Dockerfile)
 dagger -m ./src/composites/commit call run \

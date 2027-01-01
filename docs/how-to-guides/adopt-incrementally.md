@@ -57,7 +57,7 @@ On GitHub Actions, add this job under `jobs:` in your existing workflow.
         # Checksum-verified download, no `curl install.sh | sh`.
         uses: context-and-oss/cicd/.github/actions/install-dagger@v7.0.0
         with:
-          version: 0.20.8
+          version: 1.0.1
       - name: cicd security scan (shadow)
         run: |
           rm -f ./evidence-security.json
@@ -75,7 +75,7 @@ On GitHub Actions, add this job under `jobs:` in your existing workflow.
           if-no-files-found: error
 ```
 
-In Azure DevOps, set `DAGGER_VERSION` to `0.20.8`, include the
+In Azure DevOps, set `DAGGER_VERSION` to `1.0.1`, include the
 [installer step](../../templates/azure-devops/commit.yml), then add these steps
 under `steps:` in your pipeline.
 

@@ -13,28 +13,35 @@ credentials or use a writer token as a source-access fallback. Default SAST rule
 
 ## Start with a local Dagger module
 
-Create a module in the application repository:
+With Dagger 1.0.1, create `ci/dagger.json` in the application repository.
+This manifest keeps the module API that the example imports. Run the
+commands below from the application root.
 
-```bash
-mkdir -p ci
-cd ci
-dagger init --sdk go --name app-ci
-```
-
-Add dependencies on the modules you want:
-
-```bash
-dagger install github.com/context-and-oss/cicd/src/quality@v7.0.0
-dagger install github.com/context-and-oss/cicd/src/security@v7.0.0
-dagger install github.com/context-and-oss/cicd/src/risk@v7.0.0
-dagger install github.com/context-and-oss/cicd/src/cross-cutting/evidence@v7.0.0
-dagger develop
-cd ..  # return to the application root for the ./ci commands below
+```json
+{
+  "name": "app-ci",
+  "engineVersion": "v0.20.8",
+  "sdk": {"source": "go"},
+  "dependencies": [
+    {"name": "quality", "source": "github.com/context-and-oss/cicd/src/quality@v7.0.0"},
+    {"name": "security", "source": "github.com/context-and-oss/cicd/src/security@v7.0.0"},
+    {"name": "risk", "source": "github.com/context-and-oss/cicd/src/risk@v7.0.0"},
+    {"name": "evidence", "source": "github.com/context-and-oss/cicd/src/cross-cutting/evidence@v7.0.0"}
+  ]
+}
 ```
 
 ## Compose module calls
 
-Replace the generated example in `ci/main.go` with the following code.
+Save this example in `ci/main.go`. Dagger generates its Go SDK when loading
+the module. To write the generated files for your editor in a Git checkout,
+run the following command after saving the file.
+
+```bash
+dagger -m core api call module-source --ref-string ./ci --disable-find-up \
+  generated-context-changeset export --path .
+```
+
 Use the generated Go client to call each imported module. This example creates a
 custom PR gate that runs quality, source security, risk validation, and evidence
 wrapping:
@@ -190,7 +197,7 @@ jobs:
         # Checksum-verified download, no `curl install.sh | sh`.
         uses: context-and-oss/cicd/.github/actions/install-dagger@v7.0.0
         with:
-          version: 0.20.8
+          version: 1.0.1
 
       - name: Run custom PR gate
         run: |
@@ -238,7 +245,7 @@ pool:
   vmImage: ubuntu-latest
 
 variables:
-  DAGGER_VERSION: "0.20.8"
+  DAGGER_VERSION: "1.0.1"
 
 steps:
   - checkout: self

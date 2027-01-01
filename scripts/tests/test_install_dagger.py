@@ -25,7 +25,7 @@ ACTION = REPO_ROOT / ".github" / "actions" / "install-dagger" / "action.yml"
 SCRIPT = ACTION.with_name("verified-install.sh")
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 INLINE_COPIES = ["commit.yml", "precommit.yml", "dast.yml", "commit-monorepo.yml"]
-VERSION = "0.20.8"
+VERSION = "1.0.1"
 
 FAKE_CURL = """#!/usr/bin/env bash
 # Serves $FAKE_RELEASE_DIR/<basename of the URL> into the -o target.
@@ -52,7 +52,8 @@ exit 0
 FAKE_SLEEP = "#!/usr/bin/env bash\nexit 0\n"
 
 FAKE_DAGGER = """#!/usr/bin/env bash
-echo "dagger v%s (image://registry.dagger.io/engine:v%s) linux/amd64"
+[ "$*" = "version -q" ] || exit 1
+echo "v%s+ac669653"
 """
 
 
@@ -66,7 +67,7 @@ ADO_TEMPLATES = sorted((REPO_ROOT / "templates" / "azure-devops").rglob("*.yml")
 def shared_block() -> str:
     """The download-verify-install-check lines every copy must carry verbatim."""
     lines = action_body().splitlines()
-    return "\n".join(lines[1 : lines.index("esac") + 1]) + "\n"
+    return "\n".join(lines[1 : lines.index("fi") + 1]) + "\n"
 
 
 def ado_install_steps(template: pathlib.Path):
@@ -158,7 +159,7 @@ class StepBodyTests(unittest.TestCase):
 
     def publish(self, version=VERSION, binary_version=VERSION, checksum_for=None, tamper=False):
         asset = f"dagger_v{version}_linux_amd64.tar.gz"
-        binary = (FAKE_DAGGER % (binary_version, binary_version)).encode()
+        binary = (FAKE_DAGGER % binary_version).encode()
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
             info = tarfile.TarInfo("dagger")
@@ -196,7 +197,7 @@ class StepBodyTests(unittest.TestCase):
         res = self.run_step()
         self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
         self.assertTrue(self.installed())
-        self.assertIn(f"_EXPERIMENTAL_DAGGER_RUNNER_HOST=docker-image://ghcr.io/dagger/engine:v{VERSION}",
+        self.assertIn(f"DAGGER_ENGINE=image://ghcr.io/dagger/engine:v{VERSION}",
                       self.github_env.read_text())
         self.assertIn(f"docker pull ghcr.io/dagger/engine:v{VERSION}", self.log.read_text())
         self.assertIn(f"releases/{VERSION}/dagger_v{VERSION}_linux_amd64.tar.gz", self.log.read_text())
@@ -210,13 +211,13 @@ class StepBodyTests(unittest.TestCase):
         self.assertNotIn("docker pull", self.log.read_text())
 
     def test_a_checksums_file_that_omits_the_asset_verifies_nothing_and_fails(self):
-        self.publish(checksum_for="dagger_v0.20.8_linux_arm64.tar.gz")
+        self.publish(checksum_for="dagger_v1.0.1_linux_arm64.tar.gz")
         res = self.run_step()
         self.assertNotEqual(res.returncode, 0)
         self.assertFalse(self.installed())
 
     def test_a_binary_of_another_version_is_refused_after_install(self):
-        self.publish(binary_version="0.20.7")
+        self.publish(binary_version="1.0.10")
         res = self.run_step()
         self.assertNotEqual(res.returncode, 0)
         self.assertIn(f"installed dagger is not v{VERSION}", res.stderr)
@@ -268,7 +269,7 @@ class AdoTemplateTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
         self.assertTrue(harness.installed())
         self.assertIn(f"##vso[task.prependpath]{harness.install_dir}", res.stdout)
-        self.assertIn("##vso[task.setvariable variable=_EXPERIMENTAL_DAGGER_RUNNER_HOST]", res.stdout)
+        self.assertIn("##vso[task.setvariable variable=DAGGER_ENGINE]", res.stdout)
 
     def test_the_ado_body_refuses_a_tampered_tarball(self):
         harness, res = self.run_ado(tamper=True)

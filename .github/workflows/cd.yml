@@ -18,7 +18,7 @@ concurrency:
   group: cd-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 env:
-  DAGGER_VERSION: "0.20.8"
+  DAGGER_VERSION: "1.0.1"
   # Keep helper scripts from writing scripts/__pycache__/*.pyc that git add could stage.
   PYTHONDONTWRITEBYTECODE: "1"
 

@@ -2,7 +2,7 @@
 # src/internal, which carries its own copy of this file one level down and is
 # the only tree `make lint` reached until the lint-modules job existed).
 #
-# A module compiles only once `dagger develop` has generated its SDK, so this
+# A module compiles only once `scripts/ci/dagger-develop.sh` has generated its SDK, so this
 # configuration is read by `make lint-modules` and by the lint-modules CI job,
 # both of which run develop first. dagger.gen.go carries a generated-code
 # header, which golangci's default `generated: lax` detection skips.

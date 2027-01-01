@@ -45,7 +45,7 @@ For CI, clean stale outputs, fail on export failure and enforce
 [complete source gate example](README.md#scan-source).
 
 ```sh
-(cd src/security && dagger develop)   # once
+bash scripts/ci/dagger-develop.sh src/security   # once
 
 # source scan
 dagger -m ./src/security call scan-source \

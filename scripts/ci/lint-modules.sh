@@ -7,7 +7,7 @@
 # or staticcheck. scripts/go_format.py recorded the hole; this closes it.
 #
 # Why two passes. A module's test files come in two tag sets. The entry
-# functions live in `//go:build !unit_test` files, and `dagger develop`
+# functions live in `//go:build !unit_test` files, and SDK generation
 # writes an untagged dagger.gen.go that dispatches to them, so the tagged
 # suite only compiles once that generated SDK is gone — which is exactly how
 # scripts/test-module-units.sh runs it. The untagged set, with the entry
@@ -25,13 +25,13 @@
 #      `undefined: dag`, and the default pass below covers every file anyway.
 #      The skip is printed, never silent, so a module that loses its tagged
 #      files is visible in the log rather than quietly half-linted;
-#   2. `dagger develop` regenerates the SDK through scripts/ci/dagger-develop.sh,
+#   2. SDK generation regenerates the SDK through scripts/ci/dagger-develop.sh,
 #      so a fetch fault is retried and named instead of reading as a compile
 #      error;
 #   3. the default tag set is linted with the full linter list.
 #
 # Locally this deletes and regenerates the gitignored SDK in each module and
-# leaves go.mod as `dagger develop` rewrites it, the same state `make
+# leaves go.mod as SDK generation rewrites it, the same state `make
 # develop-all` leaves. It runs every module before reporting, so one red
 # module cannot hide the findings in the next, and it exits:
 #
@@ -98,9 +98,9 @@ for m in "${modules[@]}"; do
 		echo "==> $m: no file declares the unit_test build tag; tagged pass skipped (the default tag set covers every file)"
 	fi
 
-	echo "==> $m: dagger develop"
+	echo "==> $m: SDK generation"
 	if ! bash "$here/dagger-develop.sh" "$dir"; then
-		failed+=("$m (dagger develop failed; default tag set not linted)")
+		failed+=("$m (SDK generation failed; default tag set not linted)")
 		continue
 	fi
 

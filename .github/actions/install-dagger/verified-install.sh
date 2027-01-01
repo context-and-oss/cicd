@@ -16,18 +16,18 @@ rm -rf "$tmp"
 # Prove the binary that landed is the one that will run, and fail the
 # step if it is not — an install that silently produced nothing would
 # otherwise surface later as a confusing "dagger: command not found".
-installed="$("${DAGGER_INSTALL_DIR:-/usr/local/bin}/dagger" version)"
+installed="$("${DAGGER_INSTALL_DIR:-/usr/local/bin}/dagger" version -q)"
 echo "$installed"
-case "$installed" in
-  *"v${VERSION} "*) ;;
-  *) echo "installed dagger is not v${VERSION}: ${installed}" >&2; exit 1 ;;
-esac
+if [ "${installed%%+*}" != "v${VERSION}" ]; then
+  echo "installed dagger is not v${VERSION}: ${installed}" >&2
+  exit 1
+fi
 # Provision the Dagger engine from ghcr.io/dagger/engine (Dagger's
 # official mirror, on GitHub's network) instead of registry.dagger.io,
 # whose path from GitHub runners intermittently times out during engine
 # provisioning (dagger/dagger #7548/#7593). Identical image + digest.
 # Pre-pull with backoff to warm the cache and fail loud if ghcr is
-# unreachable; _EXPERIMENTAL_DAGGER_RUNNER_HOST makes the CLI provision
+# unreachable; DAGGER_ENGINE makes the CLI provision
 # from the ghcr image directly in the dagger steps that follow.
 engine="ghcr.io/dagger/engine:v${VERSION}"
 ok=
@@ -40,4 +40,4 @@ if [ -z "$ok" ]; then
   echo "::error::Failed to pull $engine after 8 attempts"
   exit 1
 fi
-echo "_EXPERIMENTAL_DAGGER_RUNNER_HOST=docker-image://$engine" >> "$GITHUB_ENV"
+echo "DAGGER_ENGINE=image://$engine" >> "$GITHUB_ENV"

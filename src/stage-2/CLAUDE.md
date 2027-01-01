@@ -71,7 +71,7 @@ clean stale output, fail on export failure and enforce the fresh combined
 shows the complete caller pattern.
 
 ```sh
-(cd src/stage-2 && dagger develop)   # once
+bash scripts/ci/dagger-develop.sh src/stage-2   # once
 
 dagger -m ./src/stage-2 call run \
   --src ./testdata/go-app \
@@ -102,7 +102,7 @@ dagger -m ./src/stage-2 call run \
   runner-storage bound established for large consumers.
 - When `testCmd` is set, `quality.Check` runs with `lintOnly: true` so the
   baseline lint is kept without a redundant vanilla test run (ADR-002).
-- In CI, `module-test` verifies `dagger develop` (compilation) succeeds for
+- In CI, `module-test` verifies `scripts/ci/dagger-develop.sh` (compilation) succeeds for
   this module; `scripts/smoke/stage-orchestrators.sh` runs `Run` against a
   fixture and asserts each dependency's evidence trace is present in the
   output, and `composite-smoke`/`composite-smoke-commit` exercise it
