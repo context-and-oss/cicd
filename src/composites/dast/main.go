@@ -129,7 +129,7 @@ func (m *Dast) Scan(
 	// The configuration the application ran under, e.g. "Staging". Recorded
 	// in the evidence and never interpreted — cicd cannot check the claim.
 	// +optional
-	profile string,
+	appProfile string,
 	// Set when the scan exercised a real login. Absent means the findings
 	// describe the anonymous surface only, and the evidence says so.
 	// +optional
@@ -166,7 +166,7 @@ func (m *Dast) Scan(
 		APIFormat:           apiFormat,
 		RuleConfig:          ruleConfig,
 		MaxDurationMinutes:  maxDurationMinutes,
-		Profile:             profile,
+		AppProfile:          appProfile,
 		Authenticated:       authenticated,
 		FailOn:              failOn,
 	}

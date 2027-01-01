@@ -456,7 +456,7 @@ jobs:
           if [ -n "$API_FORMAT" ]; then extra+=(--api-format "$API_FORMAT"); fi
           if [ -n "$RULE_CONFIG" ]; then extra+=(--rule-config "$RULE_CONFIG"); fi
           if [ -n "$MAX_DURATION" ]; then extra+=(--max-duration-minutes "$MAX_DURATION"); fi
-          if [ -n "$PROFILE" ]; then extra+=(--profile "$PROFILE"); fi
+          if [ -n "$PROFILE" ]; then extra+=(--app-profile "$PROFILE"); fi
           # Only ever sent as true. `--authenticated=false` is the default and
           # the evidence's NOT AUTHENTICATED disclosure is what a reader needs
           # in that case; sending it would be a claim nobody made.

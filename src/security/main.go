@@ -1038,7 +1038,7 @@ func (m *Security) ScanWeb(
 	// The configuration the application ran under, e.g. "Staging". Recorded
 	// in the evidence and never interpreted — cicd cannot check the claim.
 	// +optional
-	profile string,
+	appProfile string,
 	// Set when the scan exercised a real login. Absent means the findings
 	// describe the anonymous surface only, and the evidence says so.
 	// +optional
@@ -1112,7 +1112,7 @@ func (m *Security) ScanWeb(
 		Mode:          mode,
 		Source:        tgt.Source,
 		TargetURL:     tgt.BaseURL,
-		Profile:       strings.TrimSpace(profile),
+		Profile:       strings.TrimSpace(appProfile),
 		Authenticated: authenticated,
 		Readiness:     readiness,
 		RuleSettings:  ruleSettings,

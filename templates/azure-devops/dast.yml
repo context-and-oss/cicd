@@ -455,7 +455,7 @@ steps:
         "--api-format:${API_FORMAT:-}" \
         "--rule-config:${RULE_CONFIG:-}" \
         "--max-duration-minutes:${MAX_DURATION_MINUTES:-}" \
-        "--profile:${PROFILE:-}" ; do
+        "--app-profile:${PROFILE:-}" ; do
         flag="${pair%%:*}"
         value="${pair#*:}"
         case "$value" in

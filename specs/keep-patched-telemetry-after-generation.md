@@ -8,7 +8,10 @@ when the updated OpenTelemetry core meets the old log package.
 ## Change
 
 Run the modules with Dagger 1.0.1 and build their generated Go packages with
-Go 1.27. Keep the existing module API target and invocation arguments.
+Go 1.27. Keep the existing module API target. Dagger 1 reserves the flag
+`--profile`, so direct CLI callers pass the application configuration
+label as `--app-profile`. Preserve the workflow input and evidence field
+named `profile`. No application configuration is changed by this label.
 The new generator preserves the OpenTelemetry 1.48.0 requirements and the
 0.24.0 HTTP log exporter. The adapter now links only the base trace exporter.
 Its upstream manifest still requests three older gRPC transports. Block
