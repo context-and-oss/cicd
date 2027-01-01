@@ -482,7 +482,7 @@ jobs:
           # File input and no Service anywhere in its graph. That call can wrap,
           # notify, and export the audit Directory normally.
           delivery=()
-          if [ -n "${TEAMS_WEBHOOK:-}" ]; then delivery+=(--teams-webhook env:TEAMS_WEBHOOK); fi
+          if [ -n "${TEAMS_WEBHOOK:-}" ]; then delivery+=(--teams-webhook env://TEAMS_WEBHOOK); fi
           # Name the run in the evidence. A pull_request run scans the merge
           # commit GitHub synthesised, so the head commit is passed as well —
           # only on such a run, and only when it differs from what was scanned.

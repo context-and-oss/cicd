@@ -161,7 +161,7 @@ func TestResolveLLMEndpoint(t *testing.T) {
 		errHas   string
 	}{
 		{cli: true, token: true, mode: llmModeClaudeCLI, endpoint: claudeProxyURL},
-		{cli: true, errHas: "--llm-token"},
+		{cli: true, errHas: "--llm-token env://" + claudeProxyTokenEnv},
 		{cli: true, url: "http://gw:4000", token: true, errHas: "mutually exclusive"},
 		{url: "http://gw:4000", mode: llmModeLLMURL, endpoint: "http://gw:4000"},
 		{url: "http://gw:4000", token: true, mode: llmModeLLMURL, endpoint: "http://gw:4000"},

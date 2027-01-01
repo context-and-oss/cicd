@@ -36,7 +36,7 @@ export CICD_RISK_PROXY_TOKEN="$(openssl rand -hex 32)"   # the proxy refuses to 
 node claude-proxy.js     # keep running; use a second terminal for the scan
 # In that second terminal, with the same token in the environment:
 dagger -m github.com/context-and-oss/cicd/src/risk@v8.0.0 call scan --source . --use-claude-cli \
-  --llm-token env:CICD_RISK_PROXY_TOKEN export --path .
+  --llm-token env://CICD_RISK_PROXY_TOKEN export --path .
 
 # Option B: native dag.LLM() (requires ANTHROPIC_API_KEY)
 # Set ANTHROPIC_API_KEY securely in the environment, not in shell arguments.
@@ -44,7 +44,7 @@ dagger -m github.com/context-and-oss/cicd/src/risk@v8.0.0 call scan --source . e
 
 # Option C: explicit OpenAI-compatible URL (Docker Desktop; same running proxy/token)
 dagger -m github.com/context-and-oss/cicd/src/risk@v8.0.0 call scan --source . --llm-url http://host.docker.internal:4000 \
-  --llm-token env:CICD_RISK_PROXY_TOKEN export --path .
+  --llm-token env://CICD_RISK_PROXY_TOKEN export --path .
 
 ```
 
@@ -158,7 +158,7 @@ OS user on the machine and by any web page your browser opens, so it also:
   by hand.
 
 `scan --use-claude-cli` requires `--llm-token`, passed as a Dagger secret
-(`env:CICD_RISK_PROXY_TOKEN`), and sends it only in the `Authorization` header.
+(`env://CICD_RISK_PROXY_TOKEN`), and sends it only in the `Authorization` header.
 
 ## Workflow
 

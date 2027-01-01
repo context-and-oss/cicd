@@ -50,7 +50,7 @@ func newDirectConversation(baseURL, token string) *directConversation {
 const claudeProxyURL = "http://host.docker.internal:4000"
 
 // claudeProxyTokenEnv is the variable claude-proxy.js reads its token from, and
-// the one the documented scan command hands Dagger as env:<name>.
+// the one the documented scan command hands Dagger as env://<name>.
 const claudeProxyTokenEnv = "CICD_RISK_PROXY_TOKEN"
 
 const claudeProxySetup = `Start it in a separate terminal and keep it running:
@@ -67,10 +67,10 @@ const claudeProxySetup = `Start it in a separate terminal and keep it running:
 
 Then re-run from a shell that has the same ` + claudeProxyTokenEnv + `:
   dagger -m ./src/risk call scan --source <dir> --use-claude-cli \
-    --llm-token env:` + claudeProxyTokenEnv + ` export --path <out>
+    --llm-token env://` + claudeProxyTokenEnv + ` export --path <out>
 
 The token is handed to Dagger as a secret; never paste its value into a flag.
-Note: on Linux, use --llm-url <proxy-url> --llm-token env:` + claudeProxyTokenEnv + `
+Note: on Linux, use --llm-url <proxy-url> --llm-token env://` + claudeProxyTokenEnv + `
 instead of --use-claude-cli.`
 
 const claudeProxyInstructions = `claude-proxy.js is not reachable at ` + claudeProxyURL + `, or refused the request.

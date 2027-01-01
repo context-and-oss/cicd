@@ -194,7 +194,7 @@ if [ -n "${NPM_FEED_ROUTING:-}" ]; then
 fi
 
 if [ -n "${NPM_FEED_TOKEN:-}" ]; then
-  args+=(--npm-token env:NPM_FEED_TOKEN)
+  args+=(--npm-token env://NPM_FEED_TOKEN)
 fi
 
 if [ -n "${NUGET_FEED_URL:-}" ]; then
@@ -202,11 +202,11 @@ if [ -n "${NUGET_FEED_URL:-}" ]; then
 fi
 
 if [ -n "${NUGET_FEED_TOKEN:-}" ]; then
-  args+=(--nuget-token env:NUGET_FEED_TOKEN)
+  args+=(--nuget-token env://NUGET_FEED_TOKEN)
 fi
 
 if [ "${CICD_LOCAL_NOTIFY:-}" = "1" ] && [ -n "${TEAMS_WEBHOOK:-}" ]; then
-  args+=(--teams-webhook env:TEAMS_WEBHOOK)
+  args+=(--teams-webhook env://TEAMS_WEBHOOK)
 fi
 
 if [ -n "${CICD_RUN_URL:-}" ]; then

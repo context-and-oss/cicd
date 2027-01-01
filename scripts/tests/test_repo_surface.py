@@ -396,7 +396,7 @@ class SurfaceFixture:
             "templates/github-actions/commit.yml",
             "jobs:\n  commit:\n    steps:\n      - run: |\n"
             "          extra=()\n"
-            '          if [ -n "${TEAMS_WEBHOOK:-}" ]; then extra+=(--teams-webhook env:TEAMS_WEBHOOK); fi\n'
+            '          if [ -n "${TEAMS_WEBHOOK:-}" ]; then extra+=(--teams-webhook env://TEAMS_WEBHOOK); fi\n'
             f"          dagger -m {_pin('src/composites/commit')} call run --src . \\\n"
             "            --license-gate \"$LICENSE_GATE\" \"${extra[@]}\"\n",
         )
@@ -428,7 +428,7 @@ class SurfaceFixture:
             "    steps:\n      - uses: actions/checkout@v4\n"
             "      - run: |\n"
             "          extra=()\n"
-            '          if [ -n "${TEAMS_WEBHOOK:-}" ]; then extra+=(--teams-webhook env:TEAMS_WEBHOOK); fi\n'
+            '          if [ -n "${TEAMS_WEBHOOK:-}" ]; then extra+=(--teams-webhook env://TEAMS_WEBHOOK); fi\n'
             f"          dagger -m {_pin('src/composites/commit')} call run --src . \\\n"
             "            --license-gate \"$LICENSE_GATE\" \"${extra[@]}\"\n"
             "      - name: Gate on evidence\n"
@@ -1714,7 +1714,7 @@ class GuardedFlagTests(FixtureTestCase):
 
     TEMPLATE = "templates/github-actions/commit.yml"
     WORKFLOW = ".github/workflows/commit.yml"
-    GUARD = 'if [ -n "${TEAMS_WEBHOOK:-}" ]; then extra+=(--teams-webhook env:TEAMS_WEBHOOK); fi'
+    GUARD = 'if [ -n "${TEAMS_WEBHOOK:-}" ]; then extra+=(--teams-webhook env://TEAMS_WEBHOOK); fi'
 
     def _rewrite(self, rel: str, replacement: str) -> None:
         body = self.fx.read(rel)
@@ -1730,14 +1730,14 @@ class GuardedFlagTests(FixtureTestCase):
         body = self.fx.read(self.WORKFLOW)
         self.fx.write(
             self.WORKFLOW,
-            body.replace("call run --src . \\", "call run --src . \\\n            --teams-webhook env:TEAMS_WEBHOOK \\", 1),
+            body.replace("call run --src . \\", "call run --src . \\\n            --teams-webhook env://TEAMS_WEBHOOK \\", 1),
         )
         problems = check_guarded_flags(self.fx.load())
         self.assertProblem(problems, self.WORKFLOW, "--teams-webhook", "on a command line")
 
     def test_an_unconditional_append_is_reported(self) -> None:
         """The array alone proves nothing — the conditional is the guard."""
-        self._rewrite(self.WORKFLOW, "extra+=(--teams-webhook env:TEAMS_WEBHOOK)")
+        self._rewrite(self.WORKFLOW, "extra+=(--teams-webhook env://TEAMS_WEBHOOK)")
         problems = check_guarded_flags(self.fx.load())
         self.assertProblem(problems, self.WORKFLOW, "--teams-webhook", "no conditional testing TEAMS_WEBHOOK")
 
@@ -1746,7 +1746,7 @@ class GuardedFlagTests(FixtureTestCase):
         from the neighbouring flag vouches for a variable nobody tested."""
         self._rewrite(
             self.WORKFLOW,
-            'if [ -n "${NPM_FEED_TOKEN:-}" ]; then extra+=(--teams-webhook env:TEAMS_WEBHOOK); fi',
+            'if [ -n "${NPM_FEED_TOKEN:-}" ]; then extra+=(--teams-webhook env://TEAMS_WEBHOOK); fi',
         )
         problems = check_guarded_flags(self.fx.load())
         self.assertProblem(problems, self.WORKFLOW, "no conditional testing TEAMS_WEBHOOK")
@@ -1758,7 +1758,7 @@ class GuardedFlagTests(FixtureTestCase):
             self.TEMPLATE,
             'case "${TEAMS_WEBHOOK:-}" in\n'
             "            ''|'$('*) ;;\n"
-            "            *) extra+=(--teams-webhook env:TEAMS_WEBHOOK) ;;\n"
+            "            *) extra+=(--teams-webhook env://TEAMS_WEBHOOK) ;;\n"
             "          esac",
         )
         self.assertEqual([], check_guarded_flags(self.fx.load()))
@@ -1771,7 +1771,7 @@ class GuardedFlagTests(FixtureTestCase):
             self.WORKFLOW,
             'if [ -n "${TEAMS_WEBHOOK:-}" ]; then\n'
             + filler.rstrip("\n")
-            + "\n            extra+=(--teams-webhook env:TEAMS_WEBHOOK)\n"
+            + "\n            extra+=(--teams-webhook env://TEAMS_WEBHOOK)\n"
             "          fi",
         )
         problems = check_guarded_flags(self.fx.load())

@@ -216,7 +216,7 @@ whether the card arrived:
 dagger -m github.com/context-and-oss/cicd/src/notify@v8.0.0 call teams \
   --summary ./evidence-security.json \
   --pipeline-name security \
-  --webhook-url env:TEAMS_WEBHOOK \
+  --webhook-url env://TEAMS_WEBHOOK \
   export --path ./evidence-teams.json
 ```
 

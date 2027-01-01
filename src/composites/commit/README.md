@@ -39,7 +39,7 @@ jq -e -s 'length == 1 and .[0].passed == true' ./commit-evidence/combined-eviden
 Missing/malformed evidence and `passed != true` must fail CI. A pass covers only
 configured checks: retain `warnings`, `errors`, suppressions, `sources` and
 examined-scope metadata, not just the boolean. Optional Teams delivery uses
-`--teams-webhook=env:TEAMS_WEBHOOK`; no notification secret is required.
+`--teams-webhook=env://TEAMS_WEBHOOK`; no notification secret is required.
 
 ## Functions
 

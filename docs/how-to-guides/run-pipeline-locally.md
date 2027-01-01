@@ -271,7 +271,7 @@ node claude-proxy.js                                     # leave running in a se
 # Run the scan from a shell with the same CICD_RISK_PROXY_TOKEN
 dagger -m ./src/risk call scan \
   --source . --use-claude-cli \
-  --llm-token env:CICD_RISK_PROXY_TOKEN \
+  --llm-token env://CICD_RISK_PROXY_TOKEN \
   export --path .
 ```
 
@@ -284,7 +284,7 @@ its ignore rules live in metadata Dagger does not mount.
 
 > **Linux note:** The proxy listens on `localhost:4000`, but Dagger containers use
 > `host.docker.internal` (Docker Desktop only). On Linux, pass
-> `--llm-url http://localhost:4000 --llm-token env:CICD_RISK_PROXY_TOKEN`
+> `--llm-url http://localhost:4000 --llm-token env://CICD_RISK_PROXY_TOKEN`
 > instead of `--use-claude-cli`.
 
 After scanning, review `decisions.json`, then export and gate fresh validation:

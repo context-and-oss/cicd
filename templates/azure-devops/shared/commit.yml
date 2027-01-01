@@ -354,7 +354,7 @@ steps:
       # dependency-vuln scan, so omit the flags entirely when unset.
       case "${NPM_FEED_URL:-}" in
         ''|'$('*) ;;
-        *) extra+=(--npm-feed-url "$NPM_FEED_URL" --npm-token env:NPM_FEED_TOKEN) ;;
+        *) extra+=(--npm-feed-url "$NPM_FEED_URL" --npm-token env://NPM_FEED_TOKEN) ;;
       esac
       case "${NPM_FEED_ROUTING:-}" in
         ''|'$('*) ;;
@@ -362,7 +362,7 @@ steps:
       esac
       case "${NUGET_FEED_URL:-}" in
         ''|'$('*) ;;
-        *) extra+=(--nuget-feed-url "$NUGET_FEED_URL" --nuget-token env:NUGET_FEED_TOKEN) ;;
+        *) extra+=(--nuget-feed-url "$NUGET_FEED_URL" --nuget-token env://NUGET_FEED_TOKEN) ;;
       esac
       # Container-shape build overrides. Only this shape builds an image, so the
       # flags are gated on it instead of passed and ignored. Each is omitted when
@@ -481,7 +481,7 @@ steps:
       # drifted without it. See src/notify/teamsdelivery.go.
       case "${TEAMS_WEBHOOK:-}" in
         ''|'$('*) ;;
-        *) extra+=(--teams-webhook env:TEAMS_WEBHOOK) ;;
+        *) extra+=(--teams-webhook env://TEAMS_WEBHOOK) ;;
       esac
       # Only pass a diff that holds a change set: the change-diff step leaves
       # no file when there is nothing to scope, and fails a pull request it

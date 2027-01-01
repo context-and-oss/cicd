@@ -708,7 +708,7 @@
       "Each entry names the flag, the value form it is passed as, and the reason.",
       "A guarded occurrence appends to a shell array inside a conditional that",
       "names the same variable; the conditional is required, because an",
-      "unconditional `extra+=(--flag env:NAME)` is the same defect one line over.",
+      "unconditional `extra+=(--flag env://NAME)` is the same defect one line over.",
       "",
       "--diff is the same shape with the opposite failure. A workflow that could",
       "not compute the change diff used to write an empty file and pass it, and",

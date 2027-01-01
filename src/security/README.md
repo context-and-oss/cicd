@@ -288,7 +288,7 @@ If your packages come from a private feed, the restore needs to reach it:
 ```bash
 dagger -m github.com/context-and-oss/cicd/src/security@v8.0.0 call scan-source \
   --src=. --fail-on=HIGH \
-  --nuget-feed-url=$NUGET_FEED_URL --nuget-token=env:NUGET_TOKEN \
+  --nuget-feed-url=$NUGET_FEED_URL --nuget-token=env://NUGET_TOKEN \
   --commit-sha=$SHA --branch=main --repo-url=$REPO_URL \
   export --path=evidence.json
 ```

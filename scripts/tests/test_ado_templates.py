@@ -19,7 +19,7 @@ each was reachable on the v1.7.2 baseline or is one edit away:
     proven.
   * a reference to `run-archive` / `commit-archive`, surfaces ADR-005 removed.
   * a `--token`/`--webhook`/`--api-key` flag given a literal instead of
-    `env:NAME`, i.e. a secret on a command line.
+    `env://NAME`, i.e. a secret on a command line.
   * a template that no longer parses, which ADO only reports at queue time in
     the consumer's repository, after they copied the file.
   * a commit template that passes neither `--dockerfile` nor `--platform`, so a
@@ -146,7 +146,7 @@ steps:
         --commit-sha "$(Build.SourceVersion)" \\
         --branch "$BUILD_SOURCEBRANCHNAME" \\
         --repo-url "$(Build.Repository.Uri)" \\
-        --teams-webhook env:TEAMS_WEBHOOK \\
+        --teams-webhook env://TEAMS_WEBHOOK \\
         "${{extra[@]}}" \\
         export --path ./audit-evidence
     displayName: Run commit composite
@@ -238,7 +238,7 @@ steps:
         --commit-sha "$(Build.SourceVersion)" \\
         --branch "$BUILD_SOURCEBRANCHNAME" \\
         --repo-url "$(Build.Repository.Uri)" \\
-        --teams-webhook env:TEAMS_WEBHOOK \\
+        --teams-webhook env://TEAMS_WEBHOOK \\
         export --path ./dast-evidence
     displayName: Run DAST composite
     env:
@@ -771,25 +771,30 @@ class QuotingTests(FixtureTestCase):
 
 
 class SecretFlagTests(FixtureTestCase):
+    def test_env_shorthand_fails_even_when_the_variable_is_declared(self) -> None:
+        self.write("commit.yml", CLEAN_COMMIT.replace("env://TEAMS_WEBHOOK", "env:TEAMS_WEBHOOK"))
+        self.write("precommit.yml", CLEAN_PRECOMMIT)
+        self.assertFails(check_secret_flags(self.build()), "must be handed to Dagger as `env://NAME`")
+
     def test_literal_secret_on_the_command_line_fails(self) -> None:
         self.write("commit.yml", CLEAN_COMMIT.replace(
-            "--teams-webhook env:TEAMS_WEBHOOK",
+            "--teams-webhook env://TEAMS_WEBHOOK",
             "--teams-webhook https://outlook.office.com/webhook/abc123",
         ))
         self.write("precommit.yml", CLEAN_PRECOMMIT)
-        self.assertFails(check_secret_flags(self.build()), "must be handed to Dagger as `env:NAME`")
+        self.assertFails(check_secret_flags(self.build()), "must be handed to Dagger as `env://NAME`")
 
     def test_secret_passed_as_a_macro_fails(self) -> None:
         self.write("commit.yml", CLEAN_COMMIT.replace(
-            "--teams-webhook env:TEAMS_WEBHOOK", '--teams-webhook "$(TEAMS_WEBHOOK)"'
+            "--teams-webhook env://TEAMS_WEBHOOK", '--teams-webhook "$(TEAMS_WEBHOOK)"'
         ))
         self.write("precommit.yml", CLEAN_PRECOMMIT)
         ts = self.build()
-        self.assertFails(check_secret_flags(ts), "env:NAME")
+        self.assertFails(check_secret_flags(ts), "env://NAME")
         self.assertFails(check_value_interpolation(ts), "$(TEAMS_WEBHOOK)")
 
     def test_env_reference_without_a_declaration_fails(self) -> None:
-        """`env:NAME` with no env: entry silently hands Dagger an empty secret."""
+        """`env://NAME` with no env: entry silently hands Dagger an empty secret."""
         self.write("commit.yml", CLEAN_COMMIT.replace(
             "      TEAMS_WEBHOOK: $(TEAMS_WEBHOOK)\n", ""
         ))
@@ -797,10 +802,10 @@ class SecretFlagTests(FixtureTestCase):
         self.assertFails(check_secret_flags(self.build()), "does not declare TEAMS_WEBHOOK")
 
     def test_env_reference_inside_a_bash_array_is_accepted(self) -> None:
-        """`extra+=(--npm-token env:NPM_FEED_TOKEN)` must not trip on the paren."""
+        """`extra+=(--npm-token env://NPM_FEED_TOKEN)` must not trip on the paren."""
         self.write("commit.yml", CLEAN_COMMIT.replace(
             'extra+=(--build-cmd "$BUILD_CMD")',
-            'extra+=(--build-cmd "$BUILD_CMD" --npm-token env:NPM_FEED_TOKEN)',
+            'extra+=(--build-cmd "$BUILD_CMD" --npm-token env://NPM_FEED_TOKEN)',
         ).replace(
             "      TEAMS_WEBHOOK: $(TEAMS_WEBHOOK)",
             "      TEAMS_WEBHOOK: $(TEAMS_WEBHOOK)\n      NPM_FEED_TOKEN: $(NPM_FEED_TOKEN)",

@@ -146,7 +146,7 @@ check-image-pins:
 
 # Behavioural validation of the Azure DevOps templates: they parse under ADO's
 # YAML subset, call the unified `run` with the flags the pipeline needs, pass
-# every credential as `env:NAME`, never splice a consumer-supplied $(VAR) macro
+# every credential as `env://NAME`, never splice a consumer-supplied $(VAR) macro
 # into a bash body, and clear the PAT they write. Also in ci.yml's lint-repo.
 check-ado-templates:
 	python3 scripts/check-ado-templates.py

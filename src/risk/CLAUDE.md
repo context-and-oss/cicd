@@ -68,7 +68,7 @@ node claude-proxy.js                                     # keep running
 dagger -m ./src/risk call scan \
   --source . \
   --use-claude-cli \
-  --llm-token env:CICD_RISK_PROXY_TOKEN \
+  --llm-token env://CICD_RISK_PROXY_TOKEN \
   export --path .
 
 # Scan — raw API key via dag.LLM() native mode
@@ -86,7 +86,7 @@ dagger -m ./src/risk call scan \
 
 > **Linux note:** `--use-claude-cli` connects to `host.docker.internal:4000` (Docker Desktop).
 > On Linux, start the proxy on localhost and pass `--llm-url http://localhost:4000
-> --llm-token env:CICD_RISK_PROXY_TOKEN` instead.
+> --llm-token env://CICD_RISK_PROXY_TOKEN` instead.
 
 ## Unit tests
 

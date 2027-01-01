@@ -21,7 +21,7 @@ for an offline preview use `build-card` instead.
 set -eu
 rm -f ./delivery-evidence.json
 dagger -m github.com/context-and-oss/cicd/src/notify@v8.0.0 call teams \
-  --webhook-url=env:TEAMS_WEBHOOK \
+  --webhook-url=env://TEAMS_WEBHOOK \
   --summary=combined-evidence.json \
   --pipeline-name=precommit \
   export --path=./delivery-evidence.json || exit 1
