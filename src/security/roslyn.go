@@ -152,6 +152,12 @@ var roslynBuildArgs = []string{
 // build does not import this file; its inner builds, one per framework, each
 // mark their own.
 const roslynTargets = `<Project>
+  <!-- The JavaScript SDK restores npm packages even when its build script is
+       disabled. In the SDK-only analysis build this can stop a referencing
+       project before its compiler runs. Leave active web builds alone. -->
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.esproj' and '$(ShouldRunBuildScript)' == 'false'">
+    <ShouldRunNpmInstall>false</ShouldRunNpmInstall>
+  </PropertyGroup>
   <Target Name="CicdRoslynErrorLog" BeforeTargets="CoreCompile">
     <PropertyGroup>
       <CicdRoslynLogId>$([System.Guid]::NewGuid().ToString('N'))</CicdRoslynLogId>
