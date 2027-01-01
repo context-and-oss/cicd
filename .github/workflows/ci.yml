@@ -128,7 +128,7 @@ jobs:
         working-directory: src/internal
         env:
           GOWORK: "off"
-        run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run ./...
+        run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...
 
       # Refuse to ship a reusable workflow or template whose cicd version pins
       # disagree, or that calls a command its pinned module doesn't expose.

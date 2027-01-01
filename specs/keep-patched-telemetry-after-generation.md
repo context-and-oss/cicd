@@ -16,6 +16,10 @@ those specific versions in Go's module selection until the adapter updates
 them. No application package imports them. Remove the four old telemetry
 acceptances from both self-checks and retain the MEDIUM threshold.
 
+Go 1.27 emits version 5 export data. The previous linter could only read
+through version 4, so it failed while importing the standard library.
+Use golangci-lint 2.16.0 in the internal job, module job and quality image.
+
 ## Generation boundary
 
 A checkout contains multiple modules below the root. A workspace-wide

@@ -51,7 +51,7 @@ root="$(cd "$here/../.." && pwd)"
 # lints src/internal with the same version; scripts/tests/test_lint_modules.py
 # refuses the two drifting apart. `go run <module>@<version>` is verified
 # against the Go checksum database, so this is as pinned as a digest.
-GOLANGCI_LINT_VERSION="v2.12.2"
+GOLANGCI_LINT_VERSION="v2.16.0"
 lint=(go run "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$GOLANGCI_LINT_VERSION" run)
 
 # Every module has its own go.mod; the root go.work covers src/internal only.
