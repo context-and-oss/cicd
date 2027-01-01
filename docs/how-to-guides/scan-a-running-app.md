@@ -143,7 +143,7 @@ jobs:
       - name: Install Dagger
         uses: context-and-oss/cicd/.github/actions/install-dagger@v7.0.0
         with:
-          version: 0.20.8
+          version: 1.0.1
 
       - name: Start the app in dev mode
         run: |

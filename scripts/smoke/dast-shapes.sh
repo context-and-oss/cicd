@@ -287,7 +287,7 @@ case "$shape" in
       --health-path /health \
       --mode api \
       --api-spec-path /openapi.json \
-      --profile SmokeFixture \
+      --app-profile SmokeFixture \
       --fail-on NONE \
       --commit-sha "$sha" --branch "$branch" --repo-url "$repo" \
       export --path "$evidence_file"

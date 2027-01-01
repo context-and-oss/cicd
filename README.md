@@ -37,7 +37,7 @@ to see which checks ran and what they covered.
 
 Run this from the root of a **trusted Go, Node.js, Python or .NET project**.
 You need Git, Docker running, the [Dagger CLI](https://docs.dagger.io/install)
-(CI uses 0.20.8) and [jq](https://jqlang.org/). Replace the example URL
+1.0.1 and [jq](https://jqlang.org/). Replace the example URL
 with a credential-free URL for your project.
 
 Dagger fetches the `quality` module at the pinned version. `--src .` tells it
@@ -241,7 +241,7 @@ doctrine and [CLAUDE.md](CLAUDE.md) for the codebase guide.
 
 ## Development
 
-Toolchain: Go 1.26.2, Python 3 with PyYAML for the workflow tests,
+Toolchain: Go 1.27, Python 3 with PyYAML for the workflow tests,
 Node.js 18 or later (the risk proxy's loopback tests, run by `make
 test-scripts` and the risk module's unit tests), git, jq, the
 Dagger CLI at the version `DAGGER_VERSION` names in `.github/workflows/ci.yml`,

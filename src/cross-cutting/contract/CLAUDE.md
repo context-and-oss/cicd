@@ -24,7 +24,7 @@ func (m *Contract) VerifyPipeline(
 ## Run locally
 
 ```sh
-(cd src/cross-cutting/contract && dagger develop)   # once, from repository root
+bash scripts/ci/dagger-develop.sh src/cross-cutting/contract   # once, from repository root
 
 # verify a module's signature
 dagger -m ./src/cross-cutting/contract call verify-signature \

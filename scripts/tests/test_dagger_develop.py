@@ -122,15 +122,50 @@ class WrapperTest(unittest.TestCase):
         self.bin = Path(self.tmp) / "bin"
         self.bin.mkdir()
 
-    def fake_dagger(self, body):
+    def fake_dagger(self, body, context="pwd -P"):
         path = self.bin / "dagger"
-        path.write_text("#!/usr/bin/env bash\n" + textwrap.dedent(body))
+        path.write_text(textwrap.dedent(f"""\
+            #!/usr/bin/env bash
+            set -eu
+            [[ "$*" == "-m core api call module-source --ref-string . --disable-find-up "* ]] || exit 81
+            shift 8
+            if [ "$*" = local-context-directory-path ]; then
+                {context}
+                exit 0
+            fi
+            [ "$*" = "generated-context-changeset export --path $(pwd -P)" ] || exit 82
+        """) + textwrap.dedent(body))
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
     def run_wrapper(self):
         env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}")
         return subprocess.run([str(WRAPPER), self.tmp], env=env,
                               capture_output=True, text=True, timeout=180)
+
+    def test_no_generated_sdk_fails_even_if_export_exits_zero(self):
+        self.fake_dagger("exit 0")
+        result = self.run_wrapper()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("did not generate the Go SDK", result.stdout)
+
+    def test_only_the_entry_point_is_not_an_sdk(self):
+        self.fake_dagger("echo generated > dagger.gen.go")
+        result = self.run_wrapper()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("did not generate the Go SDK", result.stdout)
+
+    def test_wrong_context_stops_before_export(self):
+        self.fake_dagger("touch exported", context='echo "$PWD-other"')
+        result = self.run_wrapper()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unexpected Dagger source context", result.stdout)
+        self.assertFalse((Path(self.tmp) / "exported").exists())
+
+    def test_context_lookup_failure_stops_before_export(self):
+        self.fake_dagger("touch exported", context="exit 4")
+        result = self.run_wrapper()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((Path(self.tmp) / "exported").exists())
 
     def test_a_failing_develop_fails_the_step(self):
         self.fake_dagger("""
@@ -176,7 +211,9 @@ class WrapperTest(unittest.TestCase):
                 echo 'reading https://sum.golang.org/tile/8/0/x205/155: stream error: stream ID 23; INTERNAL_ERROR; received from peer'
                 exit 1
             fi
-            echo 'generated'
+            mkdir -p internal/dagger
+            echo generated > internal/dagger/dagger.gen.go
+            echo generated > dagger.gen.go
         """)
         result = self.run_wrapper()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

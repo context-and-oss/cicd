@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  DAGGER_VERSION: "0.20.8"
+  DAGGER_VERSION: "1.0.1"
 
 # Least-privilege default. Jobs that need to write (SARIF upload, PR comments,
 # Pages deploy, release push) widen scope with their own job-level permissions.
@@ -105,7 +105,7 @@ jobs:
       # Without this the composite call below generates the precommit module's
       # SDK itself, and a module-fetch fault arrives as "failed to apply
       # generated code" with no retry and no classification.
-      - name: dagger develop (generate internal SDK)
+      - name: dagger generate (generate internal SDK)
         run: bash "$GITHUB_WORKSPACE/scripts/ci/dagger-develop.sh" src/composites/precommit
 
       - name: Run precommit composite (in-tree)
@@ -155,9 +155,6 @@ jobs:
           # (scripts/ci/write-release-intent.py) precisely so a release passes
           # this gate rather than being exempted from it. Dogfooding it here is
           # what keeps both of those honest.
-          # Share accepted findings with nightly Commit. Keep the whole file
-          # in one flag so each newline separates entries and commas stay in the reasons.
-          vuln_accept=$(<.github/dogfood-vuln-acceptances.txt)
           # Only pass a webhook that exists. A secret this repository never
           # defines still arrives at the composite as a non-nil, empty Secret
           # under `secrets: inherit`, and cicd used to POST a card to "" on
@@ -183,7 +180,6 @@ jobs:
             --include go \
             --fail-on MEDIUM \
             --require-intent \
-            --vuln-accept "$vuln_accept" \
             --commit-sha "$COMMIT_SHA" \
             --branch "$BRANCH_NAME" \
             --repo-url "$REPO_URL" \

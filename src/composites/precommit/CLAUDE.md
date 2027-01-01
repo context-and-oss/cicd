@@ -58,7 +58,7 @@ CI gate. Default SAST uses restrictively licensed runtime rules; review the
 For enforcement, use the [fresh export-and-verdict recipe](README.md#usage).
 
 ```sh
-(cd src/composites/precommit && dagger develop)   # once
+bash scripts/ci/dagger-develop.sh src/composites/precommit   # once
 
 dagger -m ./src/composites/precommit call run \
   --src ./testdata/go-app \

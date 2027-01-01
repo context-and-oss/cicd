@@ -28,7 +28,7 @@ both required envelopes and enforce their fresh combined JSON verdict after
 cleaning stale output and failing on export errors.
 
 ```sh
-(cd src/stage-4 && dagger develop)   # once
+bash scripts/ci/dagger-develop.sh src/stage-4   # once
 
 dagger -m ./src/stage-4 call run \
   --src ./testdata/go-app \
@@ -40,7 +40,7 @@ dagger -m ./src/stage-4 call run \
 
 - Never publishes the built image — the `build` module has no publish function. Each consumer repo owns its own deployment.
 - Returns `[]*dagger.File` — sbom evidence + image security evidence.
-- In CI, `module-test` verifies `dagger develop` (compilation) succeeds;
+- In CI, `module-test` verifies `scripts/ci/dagger-develop.sh` (compilation) succeeds;
   `scripts/smoke/stage-orchestrators.sh` runs `Run` against a fixture and
   asserts the sbom + image-security evidence traces are present in the
   output. `composite-smoke-commit`'s container shape exercises equivalent

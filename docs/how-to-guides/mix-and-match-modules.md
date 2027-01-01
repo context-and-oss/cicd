@@ -209,7 +209,7 @@ jobs:
         # Checksum-verified download, no `curl install.sh | sh`.
         uses: context-and-oss/cicd/.github/actions/install-dagger@v7.0.0
         with:
-          version: 0.20.8
+          version: 1.0.1
 
       - name: Passive web scan
         run: |
@@ -255,7 +255,7 @@ pool:
   vmImage: ubuntu-latest
 
 variables:
-  DAGGER_VERSION: "0.20.8"
+  DAGGER_VERSION: "1.0.1"
 
 steps:
   - checkout: self

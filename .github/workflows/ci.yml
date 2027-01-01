@@ -7,8 +7,8 @@ on:
     branches: [main]
 
 env:
-  DAGGER_VERSION: "0.20.8"
-  GO_VERSION: "1.26"
+  DAGGER_VERSION: "1.0.1"
+  GO_VERSION: "1.27"
 
 # Least-privilege default. Jobs that need to write (SARIF upload, PR comments,
 # Pages deploy, release push) widen scope with their own job-level permissions.
@@ -128,7 +128,7 @@ jobs:
         working-directory: src/internal
         env:
           GOWORK: "off"
-        run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run ./...
+        run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...
 
       # Refuse to ship a reusable workflow or template whose cicd version pins
       # disagree, or that calls a command its pinned module doesn't expose.
@@ -192,7 +192,7 @@ jobs:
       # them. The check covers every tracked Go file including the Dagger
       # modules, which golangci-lint above does not reach — it runs with
       # working-directory: src/internal, and a module only compiles once
-      # `dagger develop` has generated its SDK, which this Dagger-free job
+      # `dagger generate` has generated its SDK, which this Dagger-free job
       # deliberately cannot do. gofmt needs no compilation, so it covers every
       # module here; the lint-modules job below, which does run Dagger, is
       # where the modules meet errcheck, govet and staticcheck.
@@ -248,7 +248,7 @@ jobs:
         with:
           version: ${{ env.DAGGER_VERSION }}
 
-      - name: dagger develop (contract module)
+      - name: dagger generate (contract module)
         run: bash "$GITHUB_WORKSPACE/scripts/ci/dagger-develop.sh" src/cross-cutting/contract
 
       - name: make verify-contracts
@@ -257,7 +257,7 @@ jobs:
   # ──────────────────────────────────────────────────────────────────────────
   # Job 2b: golangci-lint over every Dagger module.
   # lint-repo lints src/internal only, on purpose: it is the one job that
-  # needs no Dagger session, and a module compiles only once `dagger develop`
+  # needs no Dagger session, and a module compiles only once `dagger generate`
   # has generated its SDK. So until this job existed the fifteen modules that
   # decide every gate had been through gofmt and nothing else. One job rather
   # than a matrix cell per module: one engine and one golangci-lint build
@@ -339,13 +339,13 @@ jobs:
       # per-matrix-cell copy would (a) duplicate 8 complete suites across 12
       # cells, and (b) re-introduce a hand-maintained module list that can drift
       # from the inventory, which is the exact hazard the canonical runner
-      # exists to remove. It also has to run before `dagger develop` below:
+      # exists to remove. It also has to run before `dagger generate` below:
       # -tags unit_test excludes the Dagger entrypoint files, but the generated
       # dagger.gen.go dispatch references those tagged methods, so with the SDK
       # present the tagged build cannot compile (undefined: Build/Quality/...).
       # lint-repo runs on a clean checkout, so that ordering holds for free.
 
-      - name: dagger develop (generate internal SDK)
+      - name: dagger generate (generate internal SDK)
         # MODULE, not the ${{ }} expression: the module path reaches the script
         # as an argument through the job's env, never spliced into the command
         # line, for the reason check-ado-templates.py enforces one level up.
@@ -687,7 +687,7 @@ jobs:
               # Archive scan: lockfile SBOM + planted secret in built output.
               #
               # ./src/build is a second module in this cell, and the job's
-              # `dagger develop` step ran against "$MODULE" (src/security)
+              # `dagger generate` step ran against "$MODULE" (src/security)
               # only. Without this line the call generates src/build's SDK
               # itself — outside the wrapper, so a sum.golang.org blip is
               # reported as a compile error and never retried.
@@ -970,7 +970,7 @@ jobs:
     runs-on: ubuntu-latest
     # Parallel with module-test, not after it. This job consumes nothing
     # module-test produces — no artifact is passed between them, and this job
-    # does its own checkout, its own `dagger develop` and its own engine — so
+    # does its own checkout, its own `dagger generate` and its own engine — so
     # `needs: module-test` bought no ordering guarantee, it only made the two
     # stages run end to end. Serialised, a PR paid module-test's slowest cell
     # (~7.5 min) before the first composite container started; in parallel the
@@ -995,7 +995,7 @@ jobs:
         with:
           version: ${{ env.DAGGER_VERSION }}
 
-      - name: dagger develop (precommit composite)
+      - name: dagger generate (precommit composite)
         run: bash "$GITHUB_WORKSPACE/scripts/ci/dagger-develop.sh" src/composites/precommit
 
       - name: Run precommit composite against go-app
@@ -1164,7 +1164,7 @@ jobs:
         with:
           version: ${{ env.DAGGER_VERSION }}
 
-      - name: dagger develop (commit composite)
+      - name: dagger generate (commit composite)
         run: bash "$GITHUB_WORKSPACE/scripts/ci/dagger-develop.sh" src/composites/commit
 
       # Exercise the shared Node/.NET preparation and retained artifact contract
@@ -1213,7 +1213,7 @@ jobs:
         with:
           version: ${{ env.DAGGER_VERSION }}
 
-      - name: dagger develop (dast composite)
+      - name: dagger generate (dast composite)
         run: bash "$GITHUB_WORKSPACE/scripts/ci/dagger-develop.sh" src/composites/dast
 
       # Guardrails first: they start no container, so a broken shape selector
@@ -1257,7 +1257,7 @@ jobs:
         with:
           version: ${{ env.DAGGER_VERSION }}
 
-      - name: dagger develop (quality, risk, intent)
+      - name: dagger generate (quality, risk, intent)
         run: |
           set -euo pipefail
           for module in src/quality src/risk src/cross-cutting/intent; do
