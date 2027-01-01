@@ -28,7 +28,7 @@ output, fail on export failure, and enforce the fresh combined JSON verdict;
 aggregation alone does not fail the caller for a failed evidence gate.
 
 ```sh
-(cd src/cross-cutting/evidence && dagger develop)   # once
+bash scripts/ci/dagger-develop.sh src/cross-cutting/evidence   # once
 
 # Usually called via a composite, but can be called directly:
 dagger -m ./src/cross-cutting/evidence call wrap \

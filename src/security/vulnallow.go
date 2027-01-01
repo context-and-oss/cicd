@@ -6,14 +6,9 @@
 // built to the only shape that is defensible: an acceptance is a decision, and
 // a decision that nobody can read is indistinguishable from a bug.
 //
-// The need is this repository's own. Four go.mod files carry
-// `go.opentelemetry.io/otel/exporters/otlp/otlplog/otlplog{grpc,http}` at
-// v0.16.0, and that version is not cicd's to set — `dagger develop` writes the
-// four `replace` lines from dagger.io/dagger's own go.mod on every run, per
-// module. CAPS-058 measured the alternative: committing a higher pin leaves
-// go.mod advertising a version the build does not use, which is a green scan
-// over a dependency that is not there. So eight MEDIUM rows sit on the dogfood
-// gate that no commit in this repository can clear.
+// Dagger 0.x once forced this repository to use older OpenTelemetry log
+// exporters after each SDK generation (CAPS-058). The Dagger 1.0.1 update
+// let the modules retain patched versions and retired those acceptances.
 //
 // The mechanism that already existed for that is `.trivyignore`, and it is the
 // wrong one. Trivy drops an ignored ID before it writes the report, so the row

@@ -48,7 +48,7 @@ inspection examples, not CI gates; enforce each required fresh evidence
 verdict separately when integrating them into CI.
 
 ```sh
-(cd src/build && dagger develop)   # once
+bash scripts/ci/dagger-develop.sh src/build   # once
 
 # build only
 dagger -m ./src/build call build \

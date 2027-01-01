@@ -6,7 +6,7 @@ result. A local pass alone cannot establish what ran on a pull request.
 
 ## Prerequisites
 
-You need Git, Bash, [Dagger](https://docs.dagger.io/install) (CI uses 0.20.8),
+You need Git, Bash, [Dagger](https://docs.dagger.io/install) (CI uses 1.0.1),
 a running Docker-compatible daemon and [jq](https://jqlang.org/). Check them
 with `git --version`, `bash --version`, `dagger version`, `docker info` and
 `jq --version`. Go runs inside containers for this path. Review the
@@ -129,7 +129,7 @@ audit. Inspect warnings and per-source scope/examined metadata even on passing r
 Switch to the **cicd checkout root** for the rest of this guide. Here
 `make install-hooks` installs the repository's own Go-scoped adapter and
 `make check-hooks` verifies it. Use [the contributor prerequisites](../../CONTRIBUTING.md#prerequisites)
-for source development. Run unit tests before `dagger develop` because
+for source development. Run unit tests before `scripts/ci/dagger-develop.sh` because
 generated SDKs can interfere with the unit-test build. The application setup
 above does not need SDK generation.
 
@@ -186,7 +186,7 @@ The `composites/precommit` module wires quality + security + risk + evidence agg
 into a single call. This is what Stage 2 runs in CI.
 
 ```bash
-(cd src/composites/precommit && dagger develop)   # once
+bash scripts/ci/dagger-develop.sh src/composites/precommit   # once
 
 dagger -m ./src/composites/precommit call run \
   --src ./testdata/go-app \

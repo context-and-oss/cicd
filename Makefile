@@ -31,7 +31,7 @@ help:
 	@echo "Targets:"
 	@echo "  sync-schema        Copy internal/evidence/schema.go into every module that embeds it"
 	@echo "  sync-toolchain     Regenerate every module copy of internal/detect/toolchain.go"
-	@echo "  develop-all        Run 'dagger develop' in every module to regenerate internal SDKs"
+	@echo "  develop-all        Regenerate the Go SDK in every Dagger module"
 	@echo "  lint               Run golangci-lint on internal/"
 	@echo "  lint-modules       Run golangci-lint on every Dagger module, both tag sets (needs Dagger)"
 	@echo "  test               Run go test on internal/"
@@ -68,8 +68,8 @@ sync-toolchain:
 
 develop-all: _require-inventory
 	@for m in $(MODULES); do \
-		echo "==> dagger develop $$m"; \
-		(cd $$m && dagger develop) || exit 1; \
+		echo "==> Generate SDK for $$m"; \
+		bash scripts/ci/dagger-develop.sh "$$m" || exit 1; \
 	done
 
 lint: _warn-hooks

@@ -22,7 +22,7 @@ for internal-use, hosted-service and redistribution limits.
 (
   set -euo pipefail
   # First time — generate internal SDK without changing the caller's directory
-  (cd src/composites/precommit && dagger develop)
+  bash scripts/ci/dagger-develop.sh src/composites/precommit
 
   audit=$(mktemp -d)
   echo "Evidence directory: $audit"
@@ -157,7 +157,7 @@ The `module-test` and `composite-smoke` jobs in `.github/workflows/ci.yml` run t
 fixture commands on the product CI path. Documentation-only changes have a separate validation path.
 
 The composite smoke job:
-1. Calls `dagger develop` on `composites/precommit` to generate the internal SDK
+1. Calls `scripts/ci/dagger-develop.sh` on `src/composites/precommit` to generate the internal SDK
 2. Runs `composites/precommit call run` against `testdata/go-app`, `testdata/node-app`, and `testdata/dotnet-app`
 3. Validates `combined-evidence.json` from each run
 

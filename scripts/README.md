@@ -111,7 +111,7 @@ copies agreeing while the canonical file moved.
 
 | Script | What it does |
 |--------|--------------|
-| `ci/dagger-develop.sh` | Runs `dagger develop`, retrying only the failures a retry can fix, and says which kind it hit |
+| `ci/dagger-develop.sh` | Exports the selected Go module’s SDK changeset, retrying only the failures a retry can fix, and says which kind it hit |
 | `ci/classify-dagger-develop-failure.sh` | The classifier behind that retry |
 | `ci/lint-modules.sh` | golangci-lint over every Dagger module in both build-tag sets (`make lint-modules`) |
 | `cicd-prepush` | The local pre-push pipeline (`make prepush`): runs the precommit composite against this checkout |

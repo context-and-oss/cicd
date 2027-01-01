@@ -9,7 +9,7 @@ consumer-facing recipes.
 
 ## Prerequisites
 
-- Go 1.26.2 (`go.work` and every `src/*/go.mod` pin it)
+- Go 1.27 for the generated module SDKs
 - Python 3 with PyYAML for `make test-scripts`. Verify with
   `python3 -c 'import yaml'`. If needed, install `PyYAML` in your development
   environment. The standalone surface check uses the standard library.
@@ -43,7 +43,7 @@ make check-go-format      # gofmt over every tracked Go file
 ```
 
 `make test-module-units` fails in one situation that is not a defect in your change:
-`dagger develop` writes a gitignored `dagger.gen.go` into the module directory, and
+`scripts/ci/dagger-develop.sh` writes a gitignored `dagger.gen.go` into the module directory, and
 that file dispatches to entry methods the `unit_test` tag excludes, so the tagged build
 stops at `undefined: Quality` (or `Build`, or `Dast`). Delete the generated SDK from
 that module directory and run the suite again. CI never sees this because it runs the
@@ -55,7 +55,7 @@ Evidence-producing checks return `(*dagger.File, error)` holding an envelope.
 Resource functions can return containers or directories; aggregation, packaging,
 transport and rendering have their own declared result types. `build.Build`
 returns a container so downstream steps share the same lazy image. Run `make sync-schema` after any change to
-`src/internal/evidence/schema.go`. The step-by-step list — `dagger init`, the inventory
+`src/internal/evidence/schema.go`. The step-by-step list — the module manifest, the inventory
 entry, the CI matrix cell, the composite wiring, the image pin — is in
 [CLAUDE.md](CLAUDE.md#adding-a-new-module).
 
@@ -116,10 +116,9 @@ today's surface.
 
 [Dogfood (commit)](.github/workflows/dogfood-commit.yml) runs at 02:17 UTC on the
 default branch, or on demand via **Run workflow** in Actions. It runs the in-tree
-Commit composite with `--artifact none` and no PR diff. It shares the Precommit
-dogfood run's Go scope, MEDIUM threshold and
-[vulnerability acceptances](.github/dogfood-vuln-acceptances.txt),
-but it does not enforce change intent or attest a deployable artifact.
+Commit composite with `--artifact none` and no PR diff. Both self-checks
+use the Go scope and MEDIUM threshold with no accepted vulnerabilities.
+The nightly skips change intent and deployable artifact attestation.
 The run publishes the evidence even when its gate fails; it is not a PR or
 release gate.
 

@@ -39,7 +39,7 @@ func (m *Notify) AdoBuildComment(
 ## Run locally
 
 ```sh
-(cd src/notify && dagger develop)   # once, from repository root
+bash scripts/ci/dagger-develop.sh src/notify   # once, from repository root
 
 # preview Teams card without posting
 dagger -m ./src/notify call build-card \

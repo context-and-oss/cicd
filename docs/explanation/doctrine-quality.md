@@ -111,8 +111,9 @@ left the *shell* exiting 0, so Go saw no error, an empty severity map and
 `ran=true`. v1.57.2 was dead a second way too — built with go1.22.1, it cannot load
 export data from a current toolchain. CI and `src/internal/.golangci.yml` had both
 moved to v2 while `images.go` stayed on v1; the module shipping Go linting to
-consumers was the only place that never did. Now `golangciImage` is v2.12.2 and the
-leg is proven by a real run against a planted violation, not by unit tests alone.
+consumers was the only place that never did. A run against a planted violation
+proved the v2.12.2 image produced SARIF. The image and both CI lint jobs now
+use v2.16.0 to read Go 1.27 export data.
 See [specs/prove-the-go-lint-leg-ran.md](../../specs/prove-the-go-lint-leg-ran.md).
 
 ## For golangci-lint, only the exit status is trustworthy — a valid report is not proof of a run

@@ -188,7 +188,7 @@ on a pass; `passed` does not mean clean or full-scope analysis.
 | `--api-format` | `openapi` | |
 | `--rule-config` | — | `File`, ZAP `-c` |
 | `--max-duration-minutes` | `0` | 0 = no cap |
-| `--profile` | — | |
+| `--app-profile` | — | Application configuration label. Dagger 1 reserves `--profile`. The workflow input remains `profile`. |
 | `--authenticated` | `false` | only ever set to `true`; see below |
 | `--fail-on` | `HIGH` | |
 

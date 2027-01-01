@@ -12,7 +12,7 @@ function and a dependency with a known vulnerability. We'll use it as
 input only. There's no need to run the application or install Go.
 
 Start Docker and open a Bash terminal. You'll need Git, the
-[Dagger CLI](https://docs.dagger.io/install) (CI uses 0.20.8) and
+[Dagger CLI](https://docs.dagger.io/install) (CI uses 1.0.1) and
 [jq](https://jqlang.org/) to read JSON. From a directory **outside your
 application**, get the release used in this walkthrough.
 

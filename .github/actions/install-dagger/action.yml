@@ -35,7 +35,7 @@ description: >
 
 inputs:
   version:
-    description: Dagger release to install, without the leading v (for example 0.20.8).
+    description: Dagger release to install, without the leading v (for example 1.0.1).
     required: true
 
 runs:
