@@ -23,10 +23,10 @@ commands below from the application root.
   "engineVersion": "v0.20.8",
   "sdk": {"source": "go"},
   "dependencies": [
-    {"name": "quality", "source": "github.com/context-and-oss/cicd/src/quality@v8.0.0"},
-    {"name": "security", "source": "github.com/context-and-oss/cicd/src/security@v8.0.0"},
-    {"name": "risk", "source": "github.com/context-and-oss/cicd/src/risk@v8.0.0"},
-    {"name": "evidence", "source": "github.com/context-and-oss/cicd/src/cross-cutting/evidence@v8.0.0"}
+    {"name": "quality", "source": "github.com/context-and-oss/cicd/src/quality@v8.0.1"},
+    {"name": "security", "source": "github.com/context-and-oss/cicd/src/security@v8.0.1"},
+    {"name": "risk", "source": "github.com/context-and-oss/cicd/src/risk@v8.0.1"},
+    {"name": "evidence", "source": "github.com/context-and-oss/cicd/src/cross-cutting/evidence@v8.0.1"}
   ]
 }
 ```
@@ -195,7 +195,7 @@ jobs:
 
       - name: Install Dagger
         # Checksum-verified download, no `curl install.sh | sh`.
-        uses: context-and-oss/cicd/.github/actions/install-dagger@v8.0.0
+        uses: context-and-oss/cicd/.github/actions/install-dagger@v8.0.1
         with:
           version: 1.0.1
 
